@@ -159,10 +159,8 @@ function buildFiveExamples(word, hindiMeaning) {
 }
 
 const MATH_VIDEOS = [
-  'https://www.youtube.com/watch?v=AuYQ7a7wQ8M',
-  'https://www.youtube.com/watch?v=52116h9s6h4',
   'https://www.youtube.com/watch?v=NybHckSEQBI',
-  'https://www.youtube.com/watch?v=fG4p4fM9p3Y',
+  'https://www.youtube.com/watch?v=vDqOoI-4Z6M',
 ];
 
 async function run() {
@@ -314,7 +312,7 @@ async function run() {
             },
           ],
           studyPointsReward: 15,
-          youtubeUrl: 'https://www.youtube.com/watch?v=jul2HYFDaRE',
+          youtubeUrl: 'https://www.youtube.com/watch?v=EzndAIX9x30',
           isPublished: true,
           version: 1,
           updatedAt: new Date(),

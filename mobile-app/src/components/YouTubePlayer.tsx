@@ -1,4 +1,5 @@
-import { View } from 'react-native';
+import { useState } from 'react';
+import { Linking, Pressable, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 export function extractYouTubeId(url?: string): string | null {
@@ -25,7 +26,14 @@ export function formatRichText(text: string): string {
     .trim();
 }
 
+const CHROME_MOBILE_UA =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36';
+
 export function YouTubePlayer({ videoId }: { videoId: string }) {
+  const [useMobileWeb, setUseMobileWeb] = useState(false);
+
+  const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+  const mobileWatchUrl = `https://m.youtube.com/watch?v=${videoId}`;
   const html = `<!DOCTYPE html>
 <html>
   <head>
@@ -38,7 +46,8 @@ export function YouTubePlayer({ videoId }: { videoId: string }) {
   </head>
   <body>
     <iframe
-      src="https://www.youtube.com/embed/${videoId}?playsinline=1&rel=0&modestbranding=1"
+      src="https://www.youtube-nocookie.com/embed/${videoId}?playsinline=1&rel=0&modestbranding=1"
+      referrerpolicy="strict-origin-when-cross-origin"
       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
       allowfullscreen
     ></iframe>
@@ -46,18 +55,43 @@ export function YouTubePlayer({ videoId }: { videoId: string }) {
 </html>`;
 
   return (
-    <View style={{ height: 220, width: '100%', backgroundColor: '#020617' }}>
-      <WebView
-        source={{ html, baseUrl: 'https://www.youtube.com' }}
-        originWhitelist={['*']}
-        javaScriptEnabled
-        domStorageEnabled
-        allowsFullscreenVideo
-        allowsInlineMediaPlayback
-        mediaPlaybackRequiresUserAction={false}
-        mixedContentMode="always"
-        style={{ flex: 1, backgroundColor: '#020617' }}
-      />
+    <View>
+      <View style={{ height: useMobileWeb ? 320 : 220, width: '100%', backgroundColor: '#020617' }}>
+        <WebView
+          key={useMobileWeb ? 'mobile' : 'embed'}
+          source={
+            useMobileWeb
+              ? { uri: mobileWatchUrl }
+              : { html, baseUrl: 'https://www.youtube-nocookie.com' }
+          }
+          userAgent={CHROME_MOBILE_UA}
+          originWhitelist={['*']}
+          javaScriptEnabled
+          domStorageEnabled
+          allowsFullscreenVideo
+          allowsInlineMediaPlayback
+          mediaPlaybackRequiresUserAction={false}
+          mixedContentMode="always"
+          setSupportMultipleWindows={false}
+          style={{ flex: 1, backgroundColor: '#020617' }}
+        />
+      </View>
+      <View className="bg-slate-900 border-t border-slate-800 py-2 px-3 flex-row items-center justify-between gap-2">
+        <Pressable
+          onPress={() => setUseMobileWeb((v) => !v)}
+          className="flex-1 bg-slate-800 py-1.5 px-2.5 rounded-lg items-center"
+        >
+          <Text className="text-amber-300 text-[11px] font-bold">
+            {useMobileWeb ? 'Switch to Embed Player' : 'Error 152? Use Mobile Player'}
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => void Linking.openURL(watchUrl)}
+          className="flex-1 bg-slate-800 py-1.5 px-2.5 rounded-lg items-center"
+        >
+          <Text className="text-sky-400 text-[11px] font-bold">Open in YouTube App ↗</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
