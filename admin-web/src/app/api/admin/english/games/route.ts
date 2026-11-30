@@ -33,6 +33,8 @@ export async function POST(request: NextRequest) {
           gameType: body.gameType,
           prompt: body.prompt || { en: 'Answer:', hi: 'उत्तर दें:' },
           questionText: body.questionText,
+          imageEmoji: body.imageEmoji || '',
+          description: body.description || { en: '', hi: '' },
           hint: body.hint,
           options: body.options || [],
           correctAnswer: body.correctAnswer,

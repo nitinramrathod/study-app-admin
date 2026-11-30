@@ -196,6 +196,13 @@ export default function CountingFruitsScreen() {
 
   const bowlRef = useRef<ComponentRef<typeof View> | null>(null);
   const bowlRectRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
+  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
+    };
+  }, []);
 
   const currentQ = questions[index];
 
@@ -253,11 +260,16 @@ export default function CountingFruitsScreen() {
 
   const handleCheckAnswer = () => {
     if (!currentQ || checkedState !== 'IDLE') return;
-    if (placedCount === currentQ.targetCount) {
+    const isRight = placedCount === currentQ.targetCount;
+    const nextCorrect = isRight ? correctCount + 1 : correctCount;
+    const nextWrong = isRight ? wrongCount : wrongCount + 1;
+    const nextMarks = isRight ? marksEarned + 10 : marksEarned;
+
+    if (isRight) {
       setCheckedState('CORRECT');
       playCorrectSound(soundEffectsEnabled);
-      setCorrectCount((c) => c + 1);
-      setMarksEarned((m) => m + 10);
+      setCorrectCount(nextCorrect);
+      setMarksEarned(nextMarks);
       speakText(
         lang === 'hi'
           ? `शाबाश! ${currentQ.targetCount} ${currentQ.fruit.nameHi}`
@@ -267,7 +279,7 @@ export default function CountingFruitsScreen() {
     } else {
       setCheckedState('WRONG');
       playWrongSound(soundEffectsEnabled);
-      setWrongCount((w) => w + 1);
+      setWrongCount(nextWrong);
       speakText(
         lang === 'hi'
           ? `ओह! हमें ${currentQ.targetCount} चाहिए थे, आपने ${placedCount} रखे`
@@ -275,9 +287,34 @@ export default function CountingFruitsScreen() {
         lang
       );
     }
+
+    if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
+    advanceTimerRef.current = setTimeout(async () => {
+      if (index + 1 >= TOTAL_QUESTIONS) {
+        setRoundDone(true);
+        await finishGameRound({
+          operation: 'ADD',
+          level: 1,
+          timerEnabled: false,
+          totalQuestions: TOTAL_QUESTIONS,
+          correctCount: nextCorrect,
+          wrongCount: nextWrong,
+          notGivenCount: 0,
+          marksEarned: nextMarks,
+        });
+      } else {
+        setIndex((i) => i + 1);
+        setPlacedCount(0);
+        setCheckedState('IDLE');
+      }
+    }, 1600);
   };
 
   const handleNextQuestion = async () => {
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
     playClickSound(soundEffectsEnabled);
     if (index + 1 >= TOTAL_QUESTIONS) {
       setRoundDone(true);

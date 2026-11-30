@@ -104,6 +104,29 @@ export function RichTextEditor({
           <span className="w-px h-4 bg-slate-700 mx-1" />
           <button
             type="button"
+            onClick={() => {
+              const url = window.prompt('Enter Link URL (https://...)');
+              if (url) exec('createLink', url);
+            }}
+            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-sky-300"
+            title="Insert Link"
+          >
+            🔗 Link
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const url = window.prompt('Enter Image URL (https://...)');
+              if (url) exec('insertImage', url);
+            }}
+            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-emerald-300"
+            title="Insert Image"
+          >
+            🖼️ Image
+          </button>
+          <span className="w-px h-4 bg-slate-700 mx-1" />
+          <button
+            type="button"
             onClick={() => exec('removeFormat')}
             className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-950 text-xs font-semibold text-slate-400 hover:text-rose-300"
             title="Clear formatting"
@@ -123,7 +146,7 @@ export function RichTextEditor({
             lastExternalValue.current = html;
             onChange(html);
           }}
-          className={`${minHeightClass} p-4 text-sm text-slate-100 leading-7 focus:outline-none [&_h3]:text-base [&_h3]:font-extrabold [&_h3]:text-sky-300 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5`}
+          className={`${minHeightClass} p-4 text-sm text-slate-100 leading-7 focus:outline-none [&_h3]:text-base [&_h3]:font-extrabold [&_h3]:text-sky-300 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:text-sky-400 [&_a]:underline [&_img]:max-w-full [&_img]:rounded-xl [&_img]:my-2`}
         />
       </div>
       <p className="text-[11px] text-slate-500">

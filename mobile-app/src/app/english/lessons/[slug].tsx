@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, PlayCircle, Sparkles, Square, Volume2 } from 'lucide-react-native';
 import type { EnglishLessonPayload } from '../../../../shared/contracts';
+import { HtmlContent } from '../../../components/HtmlContent';
 import { extractYouTubeId, formatRichText, YouTubePlayer } from '../../../components/YouTubePlayer';
 import { getEnglishLessonBySlug } from '../../../db/database';
 import { useAppStore } from '../../../store/useAppStore';
@@ -102,9 +103,7 @@ export default function EnglishLessonDetailScreen() {
       {lesson.theoryPoints.map((pt, idx) => (
         <View key={idx} className="bg-slate-900 border border-slate-800 rounded-3xl p-5 mb-4">
           <Text className="text-violet-400 text-base font-extrabold mb-2">{pt.heading[lang]}</Text>
-          <Text className="text-slate-200 text-sm leading-6">
-            {formatRichText(pt.explanation[lang])}
-          </Text>
+          <HtmlContent html={pt.explanation[lang]} />
           {pt.ruleHighlight && (
             <View className="bg-slate-950 border border-violet-500/40 rounded-2xl p-3 mt-3">
               <Text className="text-amber-300 font-bold text-xs text-center">

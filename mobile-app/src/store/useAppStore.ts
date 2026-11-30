@@ -15,6 +15,7 @@ import type {
 import {
   completeStudyLesson,
   createProfile,
+  deleteProfileDb,
   getAllProfiles,
   getApiBaseUrlDb,
   getCompletedLessonSlugs,
@@ -75,6 +76,7 @@ interface AppState {
   switchProfile: (profileId: string) => Promise<void>;
   addProfile: (name: string, avatar: string, standard: StandardNumber) => Promise<void>;
   editProfile: (profileId: string, name: string, avatar: string, standard: StandardNumber) => Promise<void>;
+  deleteProfile: (profileId: string) => Promise<void>;
   setGlobalLanguage: (language: LanguageCode) => Promise<void>;
   setDailyWordTarget: (target: number) => Promise<void>;
   setSoundEffectsEnabled: (enabled: boolean) => void;
@@ -192,7 +194,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         reminder.frequency === 'WEEKLY'
           ? active.last_math_weekly_key === getLocalWeekKey()
           : active.last_math_daily_date === getLocalDateKey();
-      const isEnglishDone = learnedVocabToday.length >= (active.daily_word_target || 5);
+      const targetWords = active.daily_word_target || 5;
+      const pendingWords = Math.max(0, targetWords - learnedVocabToday.length);
+      const isEnglishDone = pendingWords === 0;
       set({
         isReady: true,
         profiles,
@@ -213,6 +217,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         mathDone: isDailyMathDone,
         englishDone: isEnglishDone,
         standard: active.standard,
+        pendingWords,
+        dailyWordTarget: targetWords,
       });
       // Fire-and-forget background OTA checks + profile sync
       syncScoreDeltaInBackground(active, true).then((res) => {
@@ -331,6 +337,49 @@ export const useAppStore = create<AppState>((set, get) => ({
         if (res) set({ cloudRank: { rank: res.rank, totalInStandard: res.totalInStandard } });
       });
     }
+  },
+
+  deleteProfile: async (profileId: string) => {
+    await deleteProfileDb(profileId);
+    const profiles = await getAllProfiles();
+    const currentActive = get().activeProfile;
+    const nextActive =
+      currentActive && currentActive.id !== profileId
+        ? profiles.find((p) => p.id === currentActive.id) ?? profiles[0] ?? null
+        : profiles[0] ?? null;
+
+    if (!nextActive) {
+      set({
+        profiles: [],
+        activeProfile: null,
+        lessons: [],
+        englishLessons: [],
+        dailyVocabWords: [],
+        learnedVocabToday: [],
+        completedSlugs: [],
+        cloudRank: null,
+      });
+      return;
+    }
+
+    const [lessons, englishLessons, dailyVocabWords, learnedVocabToday, completedSlugs] =
+      await Promise.all([
+        getLessonsForStandard(nextActive.standard),
+        getEnglishLessonsForStandard(nextActive.standard),
+        getVocabularyForStandard(nextActive.standard, nextActive.daily_word_target || 5),
+        getLearnedVocabSlugsToday(nextActive.id),
+        getCompletedLessonSlugs(nextActive.id),
+      ]);
+    set({
+      profiles,
+      activeProfile: nextActive,
+      lessons,
+      englishLessons,
+      dailyVocabWords,
+      learnedVocabToday,
+      completedSlugs,
+      cloudRank: null,
+    });
   },
 
   setGlobalLanguage: async (language: LanguageCode) => {
@@ -502,16 +551,19 @@ export const useAppStore = create<AppState>((set, get) => ({
       ]);
       const updated = profiles.find((p) => p.id === active.id) ?? active;
       set({ profiles, activeProfile: updated, learnedVocabToday });
-      const englishDone = learnedVocabToday.length >= (updated.daily_word_target || 5);
-      if (englishDone) {
-        void syncReminderNotifications({
-          frequency: get().reminderFrequency,
-          subject: get().reminderSubject,
-          mathDone: get().dailyMathDone,
-          englishDone: true,
-          standard: updated.standard,
-        });
-      }
+      const targetWords = updated.daily_word_target || 5;
+      const pendingWords = Math.max(0, targetWords - learnedVocabToday.length);
+      const englishDone = pendingWords === 0;
+      void syncReminderNotifications({
+        frequency: get().reminderFrequency,
+        subject: get().reminderSubject,
+        mathDone: get().dailyMathDone,
+        englishDone,
+        standard: updated.standard,
+        pendingWords,
+        dailyWordTarget: targetWords,
+      });
+      void syncScoreDeltaInBackground(updated, true);
     }
     return awarded;
   },

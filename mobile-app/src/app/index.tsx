@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   Animated,
   Modal,
   PanResponder,
@@ -26,6 +27,7 @@ import {
   Pencil,
   Plus,
   Sparkles,
+  Trash2,
   Trophy,
   UserCheck,
   Volume2,
@@ -71,6 +73,7 @@ export default function HomeScreen() {
     switchProfile,
     addProfile,
     editProfile,
+    deleteProfile,
     setGlobalLanguage,
     setDailyWordTarget,
     setReminderConfig,
@@ -227,6 +230,7 @@ export default function HomeScreen() {
       | '/game/setup'
       | '/game/counting'
       | '/game/numbers'
+      | '/game/magic-tracing'
       | '/study'
       | '/history'
       | '/english/games'
@@ -592,6 +596,21 @@ export default function HomeScreen() {
         )}
 
         <Pressable
+          onPress={() => navigateWithSound('/game/magic-tracing')}
+          className="bg-fuchsia-600 border-b-4 border-fuchsia-800 rounded-3xl p-5 mb-4 flex-row items-center justify-between active:opacity-90"
+        >
+          <View className="flex-1 pr-3">
+            <Text className="text-white text-xl font-black">🪄 Magic ABC &amp; Number Tracing</Text>
+            <Text className="text-fuchsia-100 text-xs font-semibold mt-1">
+              Trace A–Z, 0–9, Shapes &amp; Free Draw • Stickers &amp; Rainbow Brushes
+            </Text>
+          </View>
+          <View className="bg-fuchsia-800 p-3.5 rounded-2xl">
+            <Sparkles size={28} color="#fde68a" />
+          </View>
+        </Pressable>
+
+        <Pressable
           onPress={() => navigateWithSound('/history')}
           className="bg-amber-500 border-b-4 border-amber-700 rounded-3xl p-5 flex-row items-center justify-between active:opacity-90"
         >
@@ -898,6 +917,31 @@ export default function HomeScreen() {
                         className="bg-slate-700 p-2 rounded-xl"
                       >
                         <Pencil size={15} color="#fde68a" />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => {
+                          playClickSound(soundEffectsEnabled);
+                          Alert.alert(
+                            'Delete Student Profile?',
+                            `Are you sure you want to delete "${p.name}"? All local scores and progress for this student will be removed.`,
+                            [
+                              { text: 'Cancel', style: 'cancel' },
+                              {
+                                text: 'Delete',
+                                style: 'destructive',
+                                onPress: async () => {
+                                  await deleteProfile(p.id);
+                                  if (editingProfileId === p.id) {
+                                    openAddMode();
+                                  }
+                                },
+                              },
+                            ]
+                          );
+                        }}
+                        className="bg-rose-950 border border-rose-500/40 p-2 rounded-xl"
+                      >
+                        <Trash2 size={15} color="#fda4af" />
                       </Pressable>
                     </View>
                   </View>

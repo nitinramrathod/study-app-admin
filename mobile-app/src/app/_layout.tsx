@@ -88,6 +88,7 @@ export default function RootLayout() {
         <Stack.Screen name="game/play" options={{ title: 'Math Arena', headerBackVisible: false }} />
         <Stack.Screen name="game/counting" options={{ title: 'Fruit Counting' }} />
         <Stack.Screen name="game/numbers" options={{ title: '1-2-3 Numbers Audio' }} />
+        <Stack.Screen name="game/magic-tracing" options={{ title: 'Magic ABC & Number Tracing' }} />
         <Stack.Screen name="study/index" options={{ title: 'Study Room' }} />
         <Stack.Screen name="study/[slug]" options={{ title: 'Lesson' }} />
         <Stack.Screen name="english/lessons/index" options={{ title: 'English Grammar' }} />

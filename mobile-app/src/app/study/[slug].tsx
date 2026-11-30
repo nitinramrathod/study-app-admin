@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, PlayCircle, Sparkles, Square, Volume2 } from 'lucide-react-native';
 import type { StudyLessonPayload } from '../../../shared/contracts';
+import { HtmlContent } from '../../components/HtmlContent';
 import { extractYouTubeId, formatRichText, YouTubePlayer } from '../../components/YouTubePlayer';
 import { getLessonBySlug } from '../../db/database';
 import { useAppStore } from '../../store/useAppStore';
@@ -103,9 +104,7 @@ export default function LessonDetailScreen() {
       {lesson.sections.map((sec, idx) => (
         <View key={idx} className="bg-slate-900 border border-slate-800 rounded-3xl p-5 mb-4">
           <Text className="text-sky-400 text-base font-extrabold mb-2">{sec.heading[lang]}</Text>
-          <Text className="text-slate-200 text-sm leading-6">
-            {formatRichText(sec.contentMarkdown[lang])}
-          </Text>
+          <HtmlContent html={sec.contentMarkdown[lang]} />
           <Text className="text-slate-200 text-sm leading-6">{sec.contentMarkdown[lang]}</Text>
           {sec.formulaBox && (
             <View className="bg-slate-950 border border-indigo-500/40 rounded-2xl p-3.5 mt-3">
@@ -137,10 +136,13 @@ export default function LessonDetailScreen() {
         </View>
       )}
 
-      {/* 3-Question Quick Check */}
-      <View className="bg-indigo-950/30 border border-indigo-800/60 rounded-3xl p-5">
-        <View className="flex-row items-center justify-between mb-4">
-          <Text className="text-white text-lg font-extrabold">{t('quickCheck')}</Text>
+      {/* Practice Quiz Quick Check */}
+      {lesson.quickCheck.length > 0 && (
+        <View className="bg-indigo-950/30 border border-indigo-800/60 rounded-3xl p-5">
+          <View className="flex-row items-center justify-between mb-4">
+            <Text className="text-white text-lg font-extrabold">
+              {t('quickCheck')} ({lesson.quickCheck.length})
+            </Text>
           {alreadyCompleted && (
             <View className="flex-row items-center bg-emerald-950 px-2.5 py-1 rounded-full">
               <CheckCircle2 size={14} color="#34d399" />
@@ -208,7 +210,8 @@ export default function LessonDetailScreen() {
             <Text className="text-white font-bold">{t('backHome')}</Text>
           </Pressable>
         )}
-      </View>
+        </View>
+      )}
     </ScrollView>
   );
 }

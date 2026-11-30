@@ -305,6 +305,11 @@ export async function updateProfileDetails(
   );
 }
 
+export async function deleteProfileDb(profileId: string): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync('DELETE FROM profiles WHERE id = ?', [profileId]);
+}
+
 export async function getGlobalLanguage(): Promise<LanguageCode> {
   const db = await getDatabase();
   const row = await db.getFirstAsync<{ value: string }>(

@@ -57,6 +57,8 @@ export async function GET(request: NextRequest) {
         gameType: g.gameType,
         prompt: g.prompt,
         questionText: g.questionText,
+        imageEmoji: g.imageEmoji || undefined,
+        description: g.description?.en ? g.description : undefined,
         hint: g.hint,
         options: g.options,
         correctAnswer: g.correctAnswer,

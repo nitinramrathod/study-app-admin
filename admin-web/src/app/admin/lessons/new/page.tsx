@@ -354,6 +354,215 @@ function MathLessonEditorInner() {
             ))}
           </div>
 
+          {/* 3. Solved Examples */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-white">3. Solved Examples</h3>
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    solvedExamples: [
+                      ...draft.solvedExamples,
+                      { question: { en: '', hi: '' }, steps: { en: [''], hi: [''] }, finalAnswer: '' },
+                    ],
+                  })
+                }
+                className="text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white px-3 py-1.5 rounded-xl"
+              >
+                + Add Example
+              </button>
+            </div>
+
+            {draft.solvedExamples.map((ex, idx) => (
+              <div
+                key={idx}
+                className="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-amber-300">Example #{idx + 1}</span>
+                  {draft.solvedExamples.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          solvedExamples: draft.solvedExamples.filter((_, i) => i !== idx),
+                        })
+                      }
+                      className="text-xs text-rose-400 font-bold"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <input
+                    value={ex.question.en}
+                    onChange={(e) => {
+                      const next = [...draft.solvedExamples];
+                      next[idx] = { ...ex, question: { ...ex.question, en: e.target.value } };
+                      setDraft({ ...draft, solvedExamples: next });
+                    }}
+                    placeholder="Question (English)"
+                    className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                  />
+                  <input
+                    value={ex.question.hi}
+                    onChange={(e) => {
+                      const next = [...draft.solvedExamples];
+                      next[idx] = { ...ex, question: { ...ex.question, hi: e.target.value } };
+                      setDraft({ ...draft, solvedExamples: next });
+                    }}
+                    placeholder="Question (Hindi)"
+                    className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                  />
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <textarea
+                    rows={2}
+                    value={ex.steps.en.join('\n')}
+                    onChange={(e) => {
+                      const next = [...draft.solvedExamples];
+                      next[idx] = {
+                        ...ex,
+                        steps: { ...ex.steps, en: e.target.value.split('\n') },
+                      };
+                      setDraft({ ...draft, solvedExamples: next });
+                    }}
+                    placeholder="Solution steps in English (one step per line)"
+                    className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white"
+                  />
+                  <textarea
+                    rows={2}
+                    value={ex.steps.hi.join('\n')}
+                    onChange={(e) => {
+                      const next = [...draft.solvedExamples];
+                      next[idx] = {
+                        ...ex,
+                        steps: { ...ex.steps, hi: e.target.value.split('\n') },
+                      };
+                      setDraft({ ...draft, solvedExamples: next });
+                    }}
+                    placeholder="Solution steps in Hindi (one step per line)"
+                    className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white"
+                  />
+                </div>
+                <input
+                  value={ex.finalAnswer}
+                  onChange={(e) => {
+                    const next = [...draft.solvedExamples];
+                    next[idx] = { ...ex, finalAnswer: e.target.value };
+                    setDraft({ ...draft, solvedExamples: next });
+                  }}
+                  placeholder="Final Answer (e.g. 24)"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-emerald-300 font-bold"
+                />
+              </div>
+            ))}
+          </div>
+
+          {/* 4. Practice Quiz Questions */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-white">4. Practice Quiz Questions</h3>
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    quickCheck: [
+                      ...draft.quickCheck,
+                      { question: { en: '', hi: '' }, options: ['', '', '', ''], correctIndex: 0 },
+                    ],
+                  })
+                }
+                className="text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-xl"
+              >
+                + Add Quiz Question
+              </button>
+            </div>
+
+            {draft.quickCheck.map((q, idx) => (
+              <div
+                key={idx}
+                className="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-emerald-300">Question #{idx + 1}</span>
+                  {draft.quickCheck.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          quickCheck: draft.quickCheck.filter((_, i) => i !== idx),
+                        })
+                      }
+                      className="text-xs text-rose-400 font-bold"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <input
+                    value={q.question.en}
+                    onChange={(e) => {
+                      const next = [...draft.quickCheck];
+                      next[idx] = { ...q, question: { ...q.question, en: e.target.value } };
+                      setDraft({ ...draft, quickCheck: next });
+                    }}
+                    placeholder="Quiz Question (English)"
+                    className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                  />
+                  <input
+                    value={q.question.hi}
+                    onChange={(e) => {
+                      const next = [...draft.quickCheck];
+                      next[idx] = { ...q, question: { ...q.question, hi: e.target.value } };
+                      setDraft({ ...draft, quickCheck: next });
+                    }}
+                    placeholder="Quiz Question (Hindi)"
+                    className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                  />
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                  {q.options.map((opt, optIdx) => (
+                    <input
+                      key={optIdx}
+                      value={opt}
+                      onChange={(e) => {
+                        const next = [...draft.quickCheck];
+                        const opts = [...q.options];
+                        opts[optIdx] = e.target.value;
+                        next[idx] = { ...q, options: opts };
+                        setDraft({ ...draft, quickCheck: next });
+                      }}
+                      placeholder={`Option ${optIdx + 1}`}
+                      className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                    />
+                  ))}
+                </div>
+                <select
+                  value={q.correctIndex}
+                  onChange={(e) => {
+                    const next = [...draft.quickCheck];
+                    next[idx] = { ...q, correctIndex: Number(e.target.value) };
+                    setDraft({ ...draft, quickCheck: next });
+                  }}
+                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                >
+                  <option value={0}>Correct Answer: Option 1</option>
+                  <option value={1}>Correct Answer: Option 2</option>
+                  <option value={2}>Correct Answer: Option 3</option>
+                  <option value={3}>Correct Answer: Option 4</option>
+                </select>
+              </div>
+            ))}
+          </div>
+
           {/* Submit Bar */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex items-center justify-between">
             <label className="flex items-center gap-2.5 text-sm text-slate-200 font-semibold">

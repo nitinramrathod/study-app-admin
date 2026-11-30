@@ -96,8 +96,8 @@ export function DataTable<T>({
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
       {/* Table Controls Bar: Search, Status Filter, Limit */}
-      <div className="p-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/90">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="p-3 sm:p-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/90">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <input
             value={search}
             onChange={(e) => {
@@ -105,7 +105,7 @@ export function DataTable<T>({
               setPage(1);
             }}
             placeholder={searchPlaceholder}
-            className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 w-56 focus:outline-none focus:border-sky-500"
+            className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 w-full sm:w-56 focus:outline-none focus:border-sky-500"
           />
 
           {getIsPublished && (

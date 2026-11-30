@@ -26,6 +26,8 @@ export async function syncReminderNotifications(params: {
   mathDone: boolean;
   englishDone: boolean;
   standard: StandardNumber;
+  pendingWords?: number;
+  dailyWordTarget?: number;
 }): Promise<void> {
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
@@ -70,14 +72,18 @@ export async function syncReminderNotifications(params: {
       });
     }
 
+    const pendingWords = params.pendingWords ?? 0;
+    const targetWords = params.dailyWordTarget ?? 5;
+
     if (
       (params.subject === 'ENGLISH' || params.subject === 'BOTH') &&
-      !params.englishDone
+      !params.englishDone &&
+      pendingWords > 0
     ) {
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: `English Practice • Std ${params.standard}`,
-          body: `Complete ${periodLabel} vocabulary target to keep your streak!`,
+          title: `English Words • Std ${params.standard}`,
+          body: `You have ${pendingWords} of ${targetWords} words left today! Tap to practice.`,
           data: { route: '/english/vocab' },
         },
         trigger: {

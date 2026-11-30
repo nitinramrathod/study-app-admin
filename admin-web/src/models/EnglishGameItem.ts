@@ -19,6 +19,7 @@ const EnglishGameItemSchema = new Schema<EnglishGameItemDoc>(
     prompt: { en: String, hi: String },
     questionText: { type: String, required: true },
     imageEmoji: String,
+    description: { en: String, hi: String },
     hint: { en: String, hi: String },
     options: [String],
     correctAnswer: { type: String, required: true },

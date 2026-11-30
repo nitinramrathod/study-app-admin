@@ -1,15 +1,50 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { AUTH_COOKIE_NAME, signAdminToken } from '@/lib/auth';
+import { connectToDatabase } from '@/lib/mongodb';
+import { verifyPassword } from '@/lib/password';
+import { ALL_MODULE_KEYS, type AdminModuleKey } from '@/lib/rbac';
+import { AdminUser } from '@/models/AdminUser';
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json()) as { password?: string };
-  const expected = process.env.ADMIN_PASSWORD || 'admin123';
+  const body = (await request.json()) as { username?: string; password?: string };
+  const username = (body.username || 'superadmin').trim().toLowerCase();
+  const password = body.password || '';
+  const superPassword = process.env.ADMIN_PASSWORD || 'admin123';
 
-  if (!body.password || body.password !== expected) {
-    return NextResponse.json({ ok: false, error: 'Invalid password' }, { status: 401 });
+  if (!password) {
+    return NextResponse.json({ ok: false, error: 'Password is required' }, { status: 400 });
   }
 
-  const token = await signAdminToken();
+  let token: string | null = null;
+
+  // 1. Check built-in Super Admin credentials
+  if (username === 'superadmin' && password === superPassword) {
+    token = await signAdminToken({
+      userId: 'superadmin',
+      username: 'superadmin',
+      name: 'Super Admin',
+      role: 'SUPER_ADMIN',
+      permissions: ALL_MODULE_KEYS,
+    });
+  } else {
+    // 2. Check database AdminUser
+    await connectToDatabase();
+    const user = await AdminUser.findOne({ username }).lean();
+    if (user && user.isActive && verifyPassword(password, user.passwordHash)) {
+      token = await signAdminToken({
+        userId: String(user._id),
+        username: user.username,
+        name: user.name,
+        role: user.role,
+        permissions: (user.permissions || ['overview']) as AdminModuleKey[],
+      });
+    }
+  }
+
+  if (!token) {
+    return NextResponse.json({ ok: false, error: 'Invalid username or password' }, { status: 401 });
+  }
+
   const response = NextResponse.json({ ok: true });
   response.cookies.set(AUTH_COOKIE_NAME, token, {
     httpOnly: true,
