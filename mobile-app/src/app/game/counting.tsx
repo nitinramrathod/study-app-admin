@@ -377,7 +377,11 @@ export default function CountingFruitsScreen() {
             <Pressable
               onPress={() => {
                 playClickSound(soundEffectsEnabled);
-                router.replace('/');
+                if (router.canDismiss()) {
+                  router.dismissAll();
+                } else {
+                  router.replace('/');
+                }
               }}
               className="bg-slate-800 py-3.5 rounded-2xl flex-row items-center justify-center"
             >

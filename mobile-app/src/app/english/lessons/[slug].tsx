@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { CheckCircle2, PlayCircle, Sparkles, Square, Volume2 } from 'lucide-react-native';
 import type { EnglishLessonPayload } from '../../../../shared/contracts';
 import { HtmlContent } from '../../../components/HtmlContent';
+import { LessonDetailSkeleton } from '../../../components/SkeletonLoaders';
 import { extractYouTubeId, formatRichText, YouTubePlayer } from '../../../components/YouTubePlayer';
 import { getEnglishLessonBySlug } from '../../../db/database';
 import { useAppStore } from '../../../store/useAppStore';
@@ -18,6 +19,7 @@ export default function EnglishLessonDetailScreen() {
     useAppStore();
 
   const [lesson, setLesson] = useState<EnglishLessonPayload | null>(null);
+  const [loading, setLoading] = useState(true);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
   const [isReading, setIsReading] = useState(false);
@@ -26,13 +28,43 @@ export default function EnglishLessonDetailScreen() {
   const alreadyCompleted = slug ? completedSlugs.includes(slug) : false;
 
   useEffect(() => {
+    let cancelled = false;
     if (slug) {
-      getEnglishLessonBySlug(slug).then(setLesson);
+      setLoading(true);
+      getEnglishLessonBySlug(slug)
+        .then((res) => {
+          if (!cancelled) setLesson(res);
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    } else {
+      setLoading(false);
     }
-    return () => stopSpeech();
+    return () => {
+      cancelled = true;
+      stopSpeech();
+    };
   }, [slug]);
 
-  if (!lesson) return null;
+  if (loading) return <LessonDetailSkeleton accent="violet" />;
+
+  if (!lesson) {
+    return (
+      <View className="flex-1 bg-slate-950 items-center justify-center px-6">
+        <Text className="text-white text-lg font-extrabold mb-2">Lesson unavailable</Text>
+        <Text className="text-slate-400 text-xs text-center mb-5">
+          Please sync English lessons from the home menu or go back.
+        </Text>
+        <Pressable
+          onPress={() => router.back()}
+          className="bg-violet-600 px-5 py-3 rounded-2xl"
+        >
+          <Text className="text-white font-bold text-sm">{t('backHome')}</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   const videoId = extractYouTubeId(lesson.youtubeUrl);
   const allAnswered =
@@ -49,7 +81,7 @@ export default function EnglishLessonDetailScreen() {
     const parts = [
       lesson.title[lang],
       lesson.summary[lang],
-      ...lesson.theoryPoints.map((p) => `${p.heading[lang]}. ${p.explanation[lang]}`),
+      ...lesson.theoryPoints.map((p) => `${p.heading[lang]}. ${formatRichText(p.explanation[lang])}`),
       ...lesson.examples.map((ex) => `${ex.en}. ${ex.hi}`),
     ];
     setIsReading(true);

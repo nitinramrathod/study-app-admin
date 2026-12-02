@@ -50,6 +50,10 @@ import {
 
 interface AppState {
   isReady: boolean;
+  isLoadingLessons: boolean;
+  isSyncingLessons: boolean;
+  isLoadingEnglishData: boolean;
+  isSyncingEnglishData: boolean;
   profiles: ProfileRecord[];
   activeProfile: ProfileRecord | null;
   globalLanguage: LanguageCode;
@@ -108,8 +112,15 @@ interface AppState {
   }) => Promise<void>;
 }
 
+let latestMathLoadId = 0;
+let latestEnglishLoadId = 0;
+
 export const useAppStore = create<AppState>((set, get) => ({
   isReady: false,
+  isLoadingLessons: false,
+  isSyncingLessons: false,
+  isLoadingEnglishData: false,
+  isSyncingEnglishData: false,
   profiles: [],
   activeProfile: null,
   globalLanguage: 'en',
@@ -236,7 +247,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         if (ok) {
           const [engL, voc] = await Promise.all([
             getEnglishLessonsForStandard(active.standard),
-            getVocabularyForStandard(active.standard, active.daily_word_target || 5),
+            getVocabularyForStandard(active.standard, 50),
           ]);
           set({ englishLessons: engL, dailyVocabWords: voc });
         }
@@ -419,35 +430,71 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   loadLessons: async (standard?: StandardNumber) => {
+    const reqId = ++latestMathLoadId;
     const targetStd = standard ?? get().activeProfile?.standard ?? 5;
-    const lessons = await getLessonsForStandard(targetStd);
-    set({ lessons });
-    syncStudyLessonsInBackground(targetStd).then(async (ok) => {
-      if (ok) {
-        const refreshed = await getLessonsForStandard(targetStd);
-        set({ lessons: refreshed });
+    set({ isLoadingLessons: true, isSyncingLessons: true });
+    try {
+      const lessons = await getLessonsForStandard(targetStd);
+      if (reqId === latestMathLoadId) {
+        set({ lessons, isLoadingLessons: false });
       }
-    });
+    } catch {
+      if (reqId === latestMathLoadId) {
+        set({ isLoadingLessons: false });
+      }
+    }
+    syncStudyLessonsInBackground(targetStd)
+      .then(async (ok) => {
+        if (ok && reqId === latestMathLoadId) {
+          const refreshed = await getLessonsForStandard(targetStd);
+          if (reqId === latestMathLoadId) {
+            set({ lessons: refreshed });
+          }
+        }
+      })
+      .finally(() => {
+        if (reqId === latestMathLoadId) {
+          set({ isSyncingLessons: false });
+        }
+      });
   },
 
   loadEnglishData: async (standard?: StandardNumber) => {
+    const reqId = ++latestEnglishLoadId;
     const active = get().activeProfile;
     const targetStd = standard ?? active?.standard ?? 5;
-    const [englishLessons, dailyVocabWords, learnedVocabToday] = await Promise.all([
-      getEnglishLessonsForStandard(targetStd),
-      getVocabularyForStandard(targetStd, 50),
-      active ? getLearnedVocabSlugsToday(active.id) : Promise.resolve([]),
-    ]);
-    set({ englishLessons, dailyVocabWords, learnedVocabToday });
-    syncEnglishDataInBackground(targetStd).then(async (ok) => {
-      if (ok) {
-        const [refreshedLessons, refreshedVocab] = await Promise.all([
-          getEnglishLessonsForStandard(targetStd),
-          getVocabularyForStandard(targetStd, 50),
-        ]);
-        set({ englishLessons: refreshedLessons, dailyVocabWords: refreshedVocab });
+    set({ isLoadingEnglishData: true, isSyncingEnglishData: true });
+    try {
+      const [englishLessons, dailyVocabWords, learnedVocabToday] = await Promise.all([
+        getEnglishLessonsForStandard(targetStd),
+        getVocabularyForStandard(targetStd, 50),
+        active ? getLearnedVocabSlugsToday(active.id) : Promise.resolve([]),
+      ]);
+      if (reqId === latestEnglishLoadId) {
+        set({ englishLessons, dailyVocabWords, learnedVocabToday, isLoadingEnglishData: false });
       }
-    });
+    } catch {
+      if (reqId === latestEnglishLoadId) {
+        set({ isLoadingEnglishData: false });
+      }
+    }
+    syncEnglishDataInBackground(targetStd)
+      .then(async (ok) => {
+        if (ok && reqId === latestEnglishLoadId) {
+          const [refreshedLessons, refreshedVocab] = await Promise.all([
+            getEnglishLessonsForStandard(targetStd),
+            getVocabularyForStandard(targetStd, 50),
+          ]);
+          if (reqId === latestEnglishLoadId) {
+            set({ englishLessons: refreshedLessons, dailyVocabWords: refreshedVocab });
+          }
+        }
+      })
+      .finally(() => {
+        if (reqId === latestEnglishLoadId) {
+          set({ isSyncingEnglishData: false });
+        }
+      });
   },
 
   finishGameRound: async (params) => {

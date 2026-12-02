@@ -1,58 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
-import {
-  Alert,
-  Animated,
-  Modal,
-  PanResponder,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, BackHandler, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
-  Bell,
   BookA,
   BookOpen,
   Calculator,
   CheckCircle2,
   Gamepad2,
-  Globe,
   History,
   Languages,
   Menu,
-  Pencil,
-  Plus,
   Sparkles,
-  Trash2,
   Trophy,
-  UserCheck,
-  Volume2,
-  X,
 } from 'lucide-react-native';
-import type {
-  ReminderFrequency,
-  ReminderSubject,
-  StandardNumber,
-  SubjectType,
-} from '../../shared/contracts';
-import { AnimatedToggle } from '../components/AnimatedToggle';
-import { SUPPORTED_LANGUAGES } from '../i18n';
+import type { SubjectType } from '../../shared/contracts';
+import { HomeDrawerMenu } from '../components/HomeDrawerMenu';
+import { LeaveGameModal } from '../components/LeaveGameModal';
+import { AVATAR_EMOJIS, ProfilePopupModal } from '../components/ProfilePopupModal';
 import { useAppStore } from '../store/useAppStore';
 import { playClickSound } from '../utils/soundEffects';
-
-const AVATARS: Record<string, string> = {
-  owl: '🦉',
-  lion: '🦁',
-  panda: '🐼',
-  fox: '🦊',
-  rocket: '🚀',
-};
-
-const STANDARDS: StandardNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -84,15 +52,31 @@ export default function HomeScreen() {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
-  const [customTargetInput, setCustomTargetInput] = useState('');
-  const [syncStatusMsg, setSyncStatusMsg] = useState<string | null>(null);
+  const [exitAppModalOpen, setExitAppModalOpen] = useState(false);
 
-  const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
-  const [formName, setFormName] = useState('');
-  const [formStd, setFormStd] = useState<StandardNumber>(5);
-  const [formAvatar, setFormAvatar] = useState('owl');
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (menuOpen) {
+          setMenuOpen(false);
+          return true;
+        }
+        if (profileModalOpen) {
+          setProfileModalOpen(false);
+          return true;
+        }
+        if (exitAppModalOpen) {
+          setExitAppModalOpen(false);
+          return true;
+        }
+        playClickSound(soundEffectsEnabled);
+        setExitAppModalOpen(true);
+        return true;
+      });
+      return () => sub.remove();
+    }, [exitAppModalOpen, menuOpen, profileModalOpen, soundEffectsEnabled])
+  );
 
-  const sheetTranslateY = useRef(new Animated.Value(0)).current;
   const [switcherWidth, setSwitcherWidth] = useState(0);
   const switcherSlide = useRef(new Animated.Value(activeSubject === 'ENGLISH' ? 1 : 0)).current;
 
@@ -109,11 +93,16 @@ export default function HomeScreen() {
   switcherWidthRef.current = switcherWidth;
   const activeSubjectRef = useRef(activeSubject);
   activeSubjectRef.current = activeSubject;
+  const soundEffectsRef = useRef(soundEffectsEnabled);
+  soundEffectsRef.current = soundEffectsEnabled;
 
   const switcherPanResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
+      onMoveShouldSetPanResponderCapture: (_, g) =>
+        Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
+      onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_, g) => {
         const half = Math.max(1, (switcherWidthRef.current - 12) / 2);
         const start = activeSubjectRef.current === 'ENGLISH' ? 1 : 0;
@@ -126,7 +115,7 @@ export default function HomeScreen() {
         const ratio = start + g.dx / half;
         const next: SubjectType = ratio >= 0.5 ? 'ENGLISH' : 'MATH';
         if (next !== activeSubjectRef.current) {
-          playClickSound(soundEffectsEnabled);
+          playClickSound(soundEffectsRef.current);
           setActiveSubject(next);
         } else {
           Animated.spring(switcherSlide, {
@@ -135,59 +124,11 @@ export default function HomeScreen() {
           }).start();
         }
       },
-    })
-  ).current;
-
-  const homeSwipeResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) =>
-        Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 1.6,
-      onPanResponderRelease: (_, g) => {
-        if (g.dx < -55 && activeSubjectRef.current === 'MATH') {
-          playClickSound(soundEffectsEnabled);
-          setActiveSubject('ENGLISH');
-        } else if (g.dx > 55 && activeSubjectRef.current === 'ENGLISH') {
-          playClickSound(soundEffectsEnabled);
-          setActiveSubject('MATH');
-        }
-      },
-    })
-  ).current;
-
-  const openProfileModal = () => {
-    sheetTranslateY.setValue(0);
-    openAddMode();
-    setProfileModalOpen(true);
-  };
-
-  const closeProfileModal = () => {
-    Animated.timing(sheetTranslateY, {
-      toValue: 550,
-      duration: 200,
-      useNativeDriver: true,
-    }).start(() => {
-      setProfileModalOpen(false);
-      sheetTranslateY.setValue(0);
-    });
-  };
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 4,
-      onPanResponderMove: (_, g) => {
-        sheetTranslateY.setValue(Math.max(0, g.dy));
-      },
-      onPanResponderRelease: (_, g) => {
-        if (g.dy > 110 || g.vy > 0.75) {
-          closeProfileModal();
-        } else {
-          Animated.spring(sheetTranslateY, {
-            toValue: 0,
-            bounciness: 8,
-            useNativeDriver: true,
-          }).start();
-        }
+      onPanResponderTerminate: () => {
+        Animated.spring(switcherSlide, {
+          toValue: activeSubjectRef.current === 'ENGLISH' ? 1 : 0,
+          useNativeDriver: true,
+        }).start();
       },
     })
   ).current;
@@ -195,35 +136,6 @@ export default function HomeScreen() {
   if (!activeProfile) return null;
 
   const isEnglishMode = activeSubject === 'ENGLISH';
-
-  const openAddMode = () => {
-    setEditingProfileId(null);
-    setFormName('');
-    setFormStd(5);
-    setFormAvatar('owl');
-  };
-
-  const openEditMode = (p: typeof activeProfile) => {
-    playClickSound(soundEffectsEnabled);
-    setEditingProfileId(p.id);
-    setFormName(p.name);
-    setFormStd(p.standard);
-    setFormAvatar(p.avatar);
-  };
-
-  const handleSaveProfile = async () => {
-    if (!formName.trim()) return;
-    playClickSound(soundEffectsEnabled);
-    if (editingProfileId) {
-      await editProfile(editingProfileId, formName.trim(), formAvatar, formStd);
-      setEditingProfileId(null);
-      setFormName('');
-    } else {
-      await addProfile(formName.trim(), formAvatar, formStd);
-      setFormName('');
-      setProfileModalOpen(false);
-    }
-  };
 
   const navigateWithSound = (
     path:
@@ -244,73 +156,75 @@ export default function HomeScreen() {
   };
 
   return (
-    <SafeAreaView
-      {...homeSwipeResponder.panHandlers}
-      className={`flex-1 ${isEnglishMode ? 'bg-purple-950' : 'bg-sky-950'}`}
-    >
+    <SafeAreaView className={`flex-1 ${isEnglishMode ? 'bg-purple-950' : 'bg-sky-950'}`}>
       <ScrollView className="flex-1 px-5 pt-3" contentContainerStyle={{ paddingBottom: 36 }}>
         {/* Top Bar: Left Menu Button + Right Profile Pill (Solid Colors) */}
-        <View className="flex-row items-center justify-between mb-5">
+        <View className="flex-row items-center justify-between mb-3">
           <Pressable
             onPress={() => {
               playClickSound(soundEffectsEnabled);
               setMenuOpen(true);
             }}
-            className={`border-2 rounded-2xl p-2.5 shadow active:scale-95 ${
+            className={`border-2 border-b-4 rounded-2xl p-2.5 active:scale-95 ${
               isEnglishMode
-                ? 'bg-fuchsia-400 border-fuchsia-200'
-                : 'bg-amber-400 border-amber-200'
+                ? 'bg-fuchsia-400 border-fuchsia-200 border-b-fuchsia-600'
+                : 'bg-amber-400 border-amber-200 border-b-amber-600'
             }`}
           >
-            <Menu size={24} color="#0f172a" />
+            <Menu size={22} color="#0f172a" />
           </Pressable>
 
           <Pressable
             onPress={() => {
               playClickSound(soundEffectsEnabled);
-              openProfileModal();
+              setProfileModalOpen(true);
             }}
-            className={`flex-row items-center border-2 rounded-full px-4 py-2 active:opacity-85 ${
+            className={`flex-row items-center border-2 rounded-full px-3.5 py-1.5 active:opacity-85 ${
               isEnglishMode
                 ? 'bg-purple-900 border-fuchsia-400'
                 : 'bg-slate-900 border-sky-400'
             }`}
           >
-            <Text className="text-2xl mr-2">{AVATARS[activeProfile.avatar] ?? '🦉'}</Text>
+            <Text className="text-xl mr-2">{AVATAR_EMOJIS[activeProfile.avatar] ?? '🦉'}</Text>
             <View>
-              <Text className="text-white font-extrabold text-sm">{activeProfile.name}</Text>
-              <Text className="text-amber-300 text-xs font-bold">
+              <Text className="text-white font-extrabold text-xs">{activeProfile.name}</Text>
+              <Text className="text-amber-300 text-[11px] font-bold">
                 {t('standard', { num: activeProfile.standard })} ▾
               </Text>
             </View>
           </Pressable>
         </View>
 
-        {/* Subject-Themed Hero Banner */}
+        {/* Compact Greeting Strip */}
         <View
-          className={`border-2 rounded-3xl p-5 mb-5 shadow-lg ${
+          className={`border rounded-2xl px-3.5 py-2.5 mb-3.5 flex-row items-center justify-between ${
             isEnglishMode
-              ? 'bg-fuchsia-700 border-fuchsia-400'
-              : 'bg-indigo-600 border-indigo-400'
+              ? 'bg-fuchsia-900/70 border-fuchsia-400/60'
+              : 'bg-indigo-900/70 border-indigo-400/60'
           }`}
         >
-          <View className="flex-row items-center justify-between">
-            <View className="flex-1 pr-3">
-              <Text className="text-amber-300 font-extrabold text-xs uppercase tracking-wider mb-1">
-                {isEnglishMode ? '📖 English Adventure' : '🧮 Math Adventure'} •{' '}
-                {t('standard', { num: activeProfile.standard })}
-              </Text>
-              <Text className="text-white text-2xl font-black leading-8">
-                {t('welcomeKid', { name: activeProfile.name })}
-              </Text>
-            </View>
-            <View className="bg-slate-950/30 p-3 rounded-2xl">
+          <View className="flex-row items-center flex-1 pr-2">
+            <View className="bg-slate-950/40 p-1.5 rounded-xl mr-2.5">
               {isEnglishMode ? (
-                <Languages size={40} color="#fde68a" />
+                <Languages size={18} color="#fde68a" />
               ) : (
-                <Calculator size={40} color="#fde68a" />
+                <Calculator size={18} color="#fde68a" />
               )}
             </View>
+            <View className="flex-1">
+              <Text className="text-white text-sm font-black" numberOfLines={1}>
+                Hi {activeProfile.name}! Ready to learn?
+              </Text>
+              <Text className="text-amber-200 text-[11px] font-bold" numberOfLines={1}>
+                {isEnglishMode ? '📖 English' : '🧮 Math'} •{' '}
+                {t('standard', { num: activeProfile.standard })}
+              </Text>
+            </View>
+          </View>
+          <View className="bg-slate-950/45 px-2.5 py-1 rounded-full shrink-0">
+            <Text className="text-amber-300 text-[11px] font-black">
+              🏆 {activeProfile.total_marks}
+            </Text>
           </View>
         </View>
 
@@ -318,7 +232,7 @@ export default function HomeScreen() {
         <View
           onLayout={(e) => setSwitcherWidth(e.nativeEvent.layout.width)}
           {...switcherPanResponder.panHandlers}
-          className="relative flex-row bg-slate-900 border-2 border-slate-700 rounded-2xl p-1.5 mb-5"
+          className="relative flex-row bg-slate-900 border-2 border-slate-700 rounded-2xl p-1.5 mb-4"
         >
           {switcherWidth > 0 && (
             <Animated.View
@@ -373,665 +287,337 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        {/* Daily Task Card (Changes with Math vs English!) */}
+        {/* PRIMARY FOCUS: Play Games & Study Room (Unified wording across Math & English) */}
+        <Pressable
+          onPress={() => navigateWithSound(isEnglishMode ? '/english/games' : '/game/setup')}
+          className="bg-emerald-500 border-2 border-emerald-300 border-b-4 border-b-emerald-800 rounded-3xl p-5 mb-3.5 flex-row items-center justify-between active:opacity-90"
+        >
+          <View className="flex-1 pr-3">
+            <View className="flex-row items-center gap-2 mb-1">
+              <View className="bg-slate-950/25 px-2.5 py-0.5 rounded-full">
+                <Text className="text-emerald-50 text-[10px] font-black uppercase tracking-wider">
+                  {isEnglishMode ? 'English Arena' : 'Math Arena'}
+                </Text>
+              </View>
+            </View>
+            <Text className="text-white text-2xl font-black">🎮 {t('playGames')}</Text>
+            <Text className="text-emerald-50 text-xs font-bold mt-1">
+              {isEnglishMode ? t('englishGamesDesc') : t('playMathDesc')}
+            </Text>
+          </View>
+          <View className="bg-emerald-700 border border-emerald-300/40 p-3.5 rounded-2xl items-center justify-center">
+            <Gamepad2 size={32} color="#ffffff" />
+          </View>
+        </Pressable>
+
+        <Pressable
+          onPress={() => navigateWithSound(isEnglishMode ? '/english/lessons' : '/study')}
+          className={`border-2 border-b-4 rounded-3xl p-5 mb-4 flex-row items-center justify-between active:opacity-90 ${
+            isEnglishMode
+              ? 'bg-violet-600 border-violet-300 border-b-violet-900'
+              : 'bg-indigo-600 border-indigo-300 border-b-indigo-900'
+          }`}
+        >
+          <View className="flex-1 pr-3">
+            <View className="flex-row items-center gap-2 mb-1">
+              <View className="bg-slate-950/25 px-2.5 py-0.5 rounded-full">
+                <Text className="text-white text-[10px] font-black uppercase tracking-wider">
+                  {isEnglishMode ? 'English Lessons' : 'Math Lessons'}
+                </Text>
+              </View>
+            </View>
+            <Text className="text-white text-2xl font-black">📚 {t('studyRoom')}</Text>
+            <Text className="text-indigo-100 text-xs font-bold mt-1">
+              {isEnglishMode ? t('studyRoomEnglishDesc') : t('studyRoomDesc')}
+            </Text>
+          </View>
+          <View
+            className={`border border-white/25 p-3.5 rounded-2xl items-center justify-center ${
+              isEnglishMode ? 'bg-violet-800' : 'bg-indigo-800'
+            }`}
+          >
+            {isEnglishMode ? (
+              <BookA size={32} color="#ffffff" />
+            ) : (
+              <BookOpen size={32} color="#ffffff" />
+            )}
+          </View>
+        </Pressable>
+
+        {/* Daily Quest Card (Unified 2-Row Layout for Math & English) */}
         {!isEnglishMode ? (
           <Pressable
             onPress={() =>
               navigateWithSound('/game/play?operation=MIXED&level=1&timer=1&daily=1')
             }
-            className="bg-sky-900 border-2 border-sky-400 rounded-3xl p-4 mb-5 flex-row items-center justify-between active:opacity-90"
+            className="bg-sky-900 border-2 border-sky-400 rounded-3xl p-4 mb-4 active:opacity-90"
           >
-            <View className="flex-1 pr-3">
-              <Text className="text-sky-200 font-black text-sm mb-0.5">
-                ⚡ Daily 5 Math Problems (Std {activeProfile.standard})
+            <View className="flex-row items-center justify-between gap-2 mb-2">
+              <Text className="text-sky-200 font-black text-sm flex-1">
+                ⚡ Daily 5 Math Problems
               </Text>
-              <Text className="text-white font-bold text-xs">
-                {dailyMathDone ? 'Completed Today ✓' : '0 / 5 solved • Tap to solve now'}
-              </Text>
+              <View className="bg-sky-950 border border-sky-400/50 px-2.5 py-0.5 rounded-full shrink-0">
+                <Text className="text-sky-200 text-[10px] font-black">
+                  {t('standard', { num: activeProfile.standard })}
+                </Text>
+              </View>
             </View>
-            <View
-              className={`px-3.5 py-2 rounded-2xl flex-row items-center ${
-                dailyMathDone ? 'bg-emerald-600' : 'bg-amber-400'
-              }`}
-            >
-              {dailyMathDone && <CheckCircle2 size={14} color="#fff" />}
-              <Text
-                className={`font-extrabold text-xs ml-1 ${
-                  dailyMathDone ? 'text-white' : 'text-slate-950'
+
+            <View className="flex-row items-center justify-between gap-3">
+              <View className="flex-1">
+                <Text className="text-white font-bold text-xs">
+                  {dailyMathDone ? '5 / 5 solved today ✓' : '0 / 5 solved today'}
+                </Text>
+                <View className="h-2 bg-sky-950 rounded-full overflow-hidden mt-1.5">
+                  <View
+                    style={{ width: dailyMathDone ? '100%' : '10%' }}
+                    className={`h-full rounded-full ${
+                      dailyMathDone ? 'bg-emerald-400' : 'bg-amber-400'
+                    }`}
+                  />
+                </View>
+              </View>
+              <View
+                className={`px-3.5 py-2 rounded-2xl flex-row items-center shrink-0 ${
+                  dailyMathDone
+                    ? 'bg-emerald-600 border-b-2 border-emerald-800'
+                    : 'bg-amber-400 border-b-2 border-amber-600'
                 }`}
               >
-                {dailyMathDone ? 'Done' : 'Solve 5'}
-              </Text>
+                {dailyMathDone && <CheckCircle2 size={14} color="#fff" />}
+                <Text
+                  className={`font-extrabold text-xs ${dailyMathDone ? 'ml-1 text-white' : 'text-slate-950'}`}
+                >
+                  {dailyMathDone ? 'Done' : 'Solve 5'}
+                </Text>
+              </View>
             </View>
           </Pressable>
         ) : (
           <Pressable
             onPress={() => navigateWithSound('/english/vocab')}
-            className="bg-fuchsia-900 border-2 border-fuchsia-400 rounded-3xl p-4 mb-5 flex-row items-center justify-between active:opacity-90"
+            className="bg-fuchsia-900 border-2 border-fuchsia-400 rounded-3xl p-4 mb-4 active:opacity-90"
           >
-            <View className="flex-1 pr-3">
-              <View className="flex-row items-center gap-2 mb-1">
-                <Text className="text-fuchsia-200 font-black text-sm">
-                  🌟 {t('dailyEnglishPractice')}
+            <View className="flex-row items-center justify-between gap-2 mb-2">
+              <Text className="text-fuchsia-200 font-black text-sm flex-1">
+                🌟 {t('dailyEnglishPractice')}
+              </Text>
+              <View className="bg-amber-400 px-2.5 py-0.5 rounded-full shrink-0">
+                <Text className="text-slate-950 text-[10px] font-black">
+                  🔥 {t('streakBadge', { days: activeProfile.english_streak || 0 })}
                 </Text>
-                <View className="bg-amber-400 px-2 py-0.5 rounded-full">
-                  <Text className="text-slate-950 text-[10px] font-extrabold">
-                    🔥 {t('streakBadge', { days: activeProfile.english_streak || 0 })}
-                  </Text>
+              </View>
+            </View>
+
+            <View className="flex-row items-center justify-between gap-3">
+              <View className="flex-1">
+                <Text className="text-white font-bold text-xs">
+                  {t('dailyWordGoal', {
+                    done: learnedVocabToday.length,
+                    target: activeProfile.daily_word_target || 5,
+                  })}
+                </Text>
+                <View className="h-2 bg-fuchsia-950 rounded-full overflow-hidden mt-1.5">
+                  <View
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          (learnedVocabToday.length /
+                            Math.max(1, activeProfile.daily_word_target || 5)) *
+                            100
+                        )
+                      )}%`,
+                    }}
+                    className="h-full bg-amber-400 rounded-full"
+                  />
                 </View>
               </View>
-              <Text className="text-white font-bold text-xs">
-                {t('dailyWordGoal', {
-                  done: learnedVocabToday.length,
-                  target: activeProfile.daily_word_target || 5,
-                })}
-              </Text>
-            </View>
-            <View className="bg-fuchsia-500 px-3.5 py-2 rounded-2xl">
-              <Text className="text-white font-extrabold text-xs">{t('practiceWordsNow')}</Text>
+              <View className="bg-fuchsia-500 border-b-2 border-fuchsia-700 px-3.5 py-2 rounded-2xl shrink-0">
+                <Text className="text-white font-extrabold text-xs">
+                  {t('practiceWordsNow')}
+                </Text>
+              </View>
             </View>
           </Pressable>
         )}
 
-        {/* Solid Progress Dashboard */}
-        <View className="flex-row gap-3 mb-6">
-          <View className="flex-1 bg-slate-900 border-2 border-amber-400 rounded-3xl p-3.5 items-center">
-            <Trophy size={24} color="#fbbf24" />
-            <Text className="text-2xl font-black text-white mt-1">
-              {activeProfile.total_marks}
-            </Text>
-            <Text className="text-amber-200 text-[11px] font-bold text-center mt-0.5">
+        {/* Subject Quick Activities (2-Column Compact Tiles) */}
+        {!isEnglishMode ? (
+          <View className="flex-row gap-3 mb-4">
+            <Pressable
+              onPress={() => navigateWithSound('/game/counting')}
+              className="flex-1 bg-rose-600 border-b-4 border-rose-800 rounded-3xl p-4 active:opacity-90"
+            >
+              <Text className="text-3xl mb-1">🍎</Text>
+              <Text className="text-white text-base font-black">Fruit Counting</Text>
+              <Text className="text-rose-100 text-[11px] font-semibold mt-0.5">
+                Drag &amp; Count
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => navigateWithSound('/game/numbers')}
+              className="flex-1 bg-sky-600 border-b-4 border-sky-800 rounded-3xl p-4 active:opacity-90"
+            >
+              <Text className="text-3xl mb-1">🔢</Text>
+              <Text className="text-white text-base font-black">1-2-3 Audio</Text>
+              <Text className="text-sky-100 text-[11px] font-semibold mt-0.5">
+                Hindi &amp; English Voice
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View className="flex-row gap-3 mb-4">
+            <Pressable
+              onPress={() => navigateWithSound('/english/vocab')}
+              className="flex-1 bg-cyan-600 border-b-4 border-cyan-800 rounded-3xl p-4 active:opacity-90"
+            >
+              <Text className="text-3xl mb-1">🗣️</Text>
+              <Text className="text-white text-base font-black" numberOfLines={1}>
+                {t('dailyVocab')}
+              </Text>
+              <Text className="text-cyan-100 text-[11px] font-semibold mt-0.5" numberOfLines={2}>
+                5 Examples + Voice
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => navigateWithSound('/english/abcd')}
+              className="flex-1 bg-pink-600 border-b-4 border-pink-800 rounded-3xl p-4 active:opacity-90"
+            >
+              <Text className="text-3xl mb-1">🅰️</Text>
+              <Text className="text-white text-base font-black" numberOfLines={1}>
+                ABCD Phonics
+              </Text>
+              <Text className="text-pink-100 text-[11px] font-semibold mt-0.5" numberOfLines={2}>
+                Pictures &amp; Audio
+              </Text>
+            </Pressable>
+          </View>
+        )}
+
+        {/* Compact Progress Dashboard */}
+        <View className="flex-row gap-2.5 mb-4">
+          <View className="flex-1 bg-slate-900 border-2 border-amber-400/70 rounded-2xl py-2.5 px-2 items-center">
+            <View className="flex-row items-center gap-1">
+              <Trophy size={15} color="#fbbf24" />
+              <Text className="text-lg font-black text-white">{activeProfile.total_marks}</Text>
+            </View>
+            <Text className="text-amber-200 text-[10px] font-bold text-center">
               {t('totalMarks')}
             </Text>
           </View>
 
-          <View className="flex-1 bg-slate-900 border-2 border-sky-400 rounded-3xl p-3.5 items-center">
-            <Sparkles size={24} color="#38bdf8" />
-            <Text className="text-2xl font-black text-white mt-1">
-              {activeProfile.study_points}
-            </Text>
-            <Text className="text-sky-200 text-[11px] font-bold text-center mt-0.5">
+          <View className="flex-1 bg-slate-900 border-2 border-sky-400/70 rounded-2xl py-2.5 px-2 items-center">
+            <View className="flex-row items-center gap-1">
+              <Sparkles size={15} color="#38bdf8" />
+              <Text className="text-lg font-black text-white">{activeProfile.study_points}</Text>
+            </View>
+            <Text className="text-sky-200 text-[10px] font-bold text-center">
               {t('studyPoints')}
             </Text>
           </View>
 
-          <View className="flex-1 bg-slate-900 border-2 border-emerald-400 rounded-3xl p-3.5 items-center">
-            <Gamepad2 size={24} color="#34d399" />
-            <Text className="text-2xl font-black text-white mt-1">
-              {activeProfile.games_played}
-            </Text>
-            <Text className="text-emerald-200 text-[11px] font-bold text-center mt-0.5">
+          <View className="flex-1 bg-slate-900 border-2 border-emerald-400/70 rounded-2xl py-2.5 px-2 items-center">
+            <View className="flex-row items-center gap-1">
+              <Gamepad2 size={15} color="#34d399" />
+              <Text className="text-lg font-black text-white">{activeProfile.games_played}</Text>
+            </View>
+            <Text className="text-emerald-200 text-[10px] font-bold text-center">
               {t('gamesPlayed')}
             </Text>
           </View>
         </View>
 
         {cloudRank && (
-          <View className="bg-slate-900 border border-amber-400 rounded-2xl py-2 px-4 mb-5 items-center">
+          <View className="bg-slate-900 border border-amber-400/70 rounded-2xl py-2 px-4 mb-4 items-center">
             <Text className="text-xs font-extrabold text-amber-300">
               🏆 {t('cloudRank', { rank: cloudRank.rank, total: cloudRank.totalInStandard })}
             </Text>
           </View>
         )}
 
-        {/* Subject-Themed Mode Cards */}
-        {!isEnglishMode ? (
-          <>
-            <Pressable
-              onPress={() => navigateWithSound('/game/setup')}
-              className="bg-emerald-500 border-b-4 border-emerald-700 rounded-3xl p-5 mb-4 flex-row items-center justify-between active:opacity-90"
-            >
-              <View className="flex-1 pr-3">
-                <Text className="text-white text-2xl font-black">🎮 {t('playMathGames')}</Text>
-                <Text className="text-emerald-50 text-xs font-semibold mt-1">
-                  {t('playMathDesc')}
-                </Text>
-              </View>
-              <View className="bg-emerald-700 p-3.5 rounded-2xl">
-                <Gamepad2 size={30} color="#ffffff" />
-              </View>
-            </Pressable>
-
-            <View className="flex-row gap-3 mb-4">
-              <Pressable
-                onPress={() => navigateWithSound('/game/counting')}
-                className="flex-1 bg-rose-600 border-b-4 border-rose-800 rounded-3xl p-4 active:opacity-90"
-              >
-                <Text className="text-3xl mb-1">🍎</Text>
-                <Text className="text-white text-base font-black">Fruit Counting</Text>
-                <Text className="text-rose-100 text-[11px] font-semibold mt-0.5">
-                  Drag & Count (Kids)
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => navigateWithSound('/game/numbers')}
-                className="flex-1 bg-sky-600 border-b-4 border-sky-800 rounded-3xl p-4 active:opacity-90"
-              >
-                <Text className="text-3xl mb-1">🔢</Text>
-                <Text className="text-white text-base font-black">1-2-3 Audio</Text>
-                <Text className="text-sky-100 text-[11px] font-semibold mt-0.5">
-                  Hindi & English Voice
-                </Text>
-              </Pressable>
+        {/* Creative Draw & Progress History Row */}
+        <View className="flex-row gap-3">
+          <Pressable
+            onPress={() => navigateWithSound('/game/magic-tracing')}
+            className="flex-1 bg-fuchsia-600 border-b-4 border-fuchsia-800 rounded-3xl p-4 active:opacity-90"
+          >
+            <View className="flex-row items-center justify-between mb-1">
+              <Text className="text-2xl">🪄</Text>
+              <Sparkles size={18} color="#fde68a" />
             </View>
-
-            <Pressable
-              onPress={() => navigateWithSound('/study')}
-              className="bg-indigo-500 border-b-4 border-indigo-700 rounded-3xl p-5 mb-4 flex-row items-center justify-between active:opacity-90"
-            >
-              <View className="flex-1 pr-3">
-                <Text className="text-white text-2xl font-black">📚 {t('studyRoom')}</Text>
-                <Text className="text-indigo-100 text-xs font-semibold mt-1">
-                  {t('studyRoomDesc')}
-                </Text>
-              </View>
-              <View className="bg-indigo-700 p-3.5 rounded-2xl">
-                <BookOpen size={30} color="#ffffff" />
-              </View>
-            </Pressable>
-          </>
-        ) : (
-          <>
-            <Pressable
-              onPress={() => navigateWithSound('/english/games')}
-              className="bg-emerald-600 border-b-4 border-emerald-800 rounded-3xl p-5 mb-4 flex-row items-center justify-between active:opacity-90"
-            >
-              <View className="flex-1 pr-3">
-                <Text className="text-white text-2xl font-black">🎯 {t('englishGames')}</Text>
-                <Text className="text-emerald-50 text-xs font-semibold mt-1">
-                  {t('englishGamesDesc')}
-                </Text>
-              </View>
-              <View className="bg-emerald-800 p-3.5 rounded-2xl">
-                <Gamepad2 size={30} color="#ffffff" />
-              </View>
-            </Pressable>
-
-            <Pressable
-              onPress={() => navigateWithSound('/english/lessons')}
-              className="bg-violet-600 border-b-4 border-violet-800 rounded-3xl p-5 mb-4 flex-row items-center justify-between active:opacity-90"
-            >
-              <View className="flex-1 pr-3">
-                <Text className="text-white text-2xl font-black">📖 {t('englishLessons')}</Text>
-                <Text className="text-violet-100 text-xs font-semibold mt-1">
-                  {t('englishLessonsDesc')}
-                </Text>
-              </View>
-              <View className="bg-violet-800 p-3.5 rounded-2xl">
-                <BookA size={30} color="#ffffff" />
-              </View>
-            </Pressable>
-
-            <Pressable
-              onPress={() => navigateWithSound('/english/vocab')}
-              className="bg-cyan-600 border-b-4 border-cyan-800 rounded-3xl p-5 mb-4 flex-row items-center justify-between active:opacity-90"
-            >
-              <View className="flex-1 pr-3">
-                <Text className="text-white text-xl font-black">🗣️ {t('dailyVocab')}</Text>
-                <Text className="text-cyan-100 text-xs font-semibold mt-1">
-                  {t('dailyVocabDesc')}
-                </Text>
-              </View>
-              <View className="bg-cyan-800 p-3.5 rounded-2xl">
-                <Sparkles size={28} color="#ffffff" />
-              </View>
-            </Pressable>
-
-            <Pressable
-              onPress={() => navigateWithSound('/english/abcd')}
-              className="bg-pink-600 border-b-4 border-pink-800 rounded-3xl p-5 mb-4 flex-row items-center justify-between active:opacity-90"
-            >
-              <View className="flex-1 pr-3">
-                <Text className="text-white text-xl font-black">🅰️ ABCD Picture Phonics</Text>
-                <Text className="text-pink-100 text-xs font-semibold mt-1">
-                  A for Apple, B for Ball • Images & Audio
-                </Text>
-              </View>
-              <View className="bg-pink-800 p-3.5 rounded-2xl">
-                <Languages size={28} color="#ffffff" />
-              </View>
-            </Pressable>
-          </>
-        )}
-
-        <Pressable
-          onPress={() => navigateWithSound('/game/magic-tracing')}
-          className="bg-fuchsia-600 border-b-4 border-fuchsia-800 rounded-3xl p-5 mb-4 flex-row items-center justify-between active:opacity-90"
-        >
-          <View className="flex-1 pr-3">
-            <Text className="text-white text-xl font-black">🪄 Magic ABC &amp; Number Tracing</Text>
-            <Text className="text-fuchsia-100 text-xs font-semibold mt-1">
-              Trace A–Z, 0–9, Shapes &amp; Free Draw • Stickers &amp; Rainbow Brushes
+            <Text className="text-white text-sm font-black">Magic Tracing</Text>
+            <Text className="text-fuchsia-100 text-[11px] font-semibold mt-0.5">
+              A–Z, 0–9 &amp; Free Draw
             </Text>
-          </View>
-          <View className="bg-fuchsia-800 p-3.5 rounded-2xl">
-            <Sparkles size={28} color="#fde68a" />
-          </View>
-        </Pressable>
+          </Pressable>
 
-        <Pressable
-          onPress={() => navigateWithSound('/history')}
-          className="bg-amber-500 border-b-4 border-amber-700 rounded-3xl p-5 flex-row items-center justify-between active:opacity-90"
-        >
-          <View className="flex-1 pr-3">
-            <Text className="text-slate-950 text-xl font-black">🌟 {t('progressHistory')}</Text>
-            <Text className="text-amber-950 text-xs font-bold mt-1">
-              {t('progressHistoryDesc')}
+          <Pressable
+            onPress={() => navigateWithSound('/history')}
+            className="flex-1 bg-amber-500 border-b-4 border-amber-700 rounded-3xl p-4 active:opacity-90"
+          >
+            <View className="flex-row items-center justify-between mb-1">
+              <Text className="text-2xl">🌟</Text>
+              <History size={18} color="#0f172a" />
+            </View>
+            <Text className="text-slate-950 text-sm font-black">{t('progressHistory')}</Text>
+            <Text className="text-amber-950 text-[11px] font-bold mt-0.5">
+              Scores &amp; Accuracy
             </Text>
-          </View>
-          <View className="bg-amber-600 p-3.5 rounded-2xl">
-            <History size={26} color="#0f172a" />
-          </View>
-        </Pressable>
+          </Pressable>
+        </View>
       </ScrollView>
 
-      {/* Solid Left-Side Navigation Drawer */}
-      <Modal visible={menuOpen} animationType="fade" transparent>
-        <View className="flex-1 flex-row bg-black/75">
-          <View className="w-4/5 max-w-xs h-full bg-slate-900 border-r-2 border-sky-500 p-5 pt-10 justify-between">
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <View className="flex-row items-center justify-between mb-5 pb-3 border-b border-slate-800">
-                <Text className="text-white text-xl font-black">⚙️ {t('settingsMenu')}</Text>
-                <Pressable
-                  onPress={() => {
-                    playClickSound(soundEffectsEnabled);
-                    setMenuOpen(false);
-                  }}
-                  className="bg-slate-800 p-2 rounded-xl"
-                >
-                  <X size={18} color="#cbd5e1" />
-                </Pressable>
-              </View>
+      <HomeDrawerMenu
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        isEnglishMode={isEnglishMode}
+        activeProfile={activeProfile}
+        globalLanguage={globalLanguage}
+        soundEffectsEnabled={soundEffectsEnabled}
+        speechEnabled={speechEnabled}
+        reminderFrequency={reminderFrequency}
+        reminderSubject={reminderSubject}
+        onNavigate={navigateWithSound}
+        onToggleSound={setSoundEffectsEnabled}
+        onToggleSpeech={setSpeechEnabled}
+        onChangeLanguage={setGlobalLanguage}
+        onChangeDailyWordTarget={setDailyWordTarget}
+        onChangeReminder={setReminderConfig}
+        onSyncAll={syncAllNow}
+      />
 
-              {/* Animated Toggle: Sound Effects */}
-              <View className="bg-slate-800 border border-slate-700 rounded-2xl p-3.5 mb-3 flex-row items-center justify-between">
-                <View className="flex-row items-center flex-1 pr-3">
-                  <Volume2 size={18} color="#38bdf8" />
-                  <View className="ml-2.5 flex-1">
-                    <Text className="text-white font-bold text-sm">{t('soundEffects')}</Text>
-                    <Text className="text-slate-400 text-[11px]">
-                      {soundEffectsEnabled ? t('enabled') : t('disabled')}
-                    </Text>
-                  </View>
-                </View>
-                <AnimatedToggle
-                  value={soundEffectsEnabled}
-                  onValueChange={(next) => {
-                    setSoundEffectsEnabled(next);
-                    if (next) playClickSound(true);
-                  }}
-                  activeColor="#10b981"
-                />
-              </View>
+      <ProfilePopupModal
+        visible={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+        isEnglishMode={isEnglishMode}
+        profiles={profiles}
+        activeProfile={activeProfile}
+        soundEffectsEnabled={soundEffectsEnabled}
+        onSwitchProfile={switchProfile}
+        onAddProfile={addProfile}
+        onEditProfile={editProfile}
+        onDeleteProfile={deleteProfile}
+      />
 
-              {/* Animated Toggle: Voice Reader */}
-              <View className="bg-slate-800 border border-slate-700 rounded-2xl p-3.5 mb-3 flex-row items-center justify-between">
-                <View className="flex-row items-center flex-1 pr-3">
-                  <Sparkles size={18} color="#fbbf24" />
-                  <View className="ml-2.5 flex-1">
-                    <Text className="text-white font-bold text-sm">{t('voiceReader')}</Text>
-                    <Text className="text-slate-400 text-[11px]">
-                      {speechEnabled ? t('enabled') : t('disabled')}
-                    </Text>
-                  </View>
-                </View>
-                <AnimatedToggle
-                  value={speechEnabled}
-                  onValueChange={(next) => {
-                    playClickSound(soundEffectsEnabled);
-                    setSpeechEnabled(next);
-                  }}
-                  activeColor="#0ea5e9"
-                />
-              </View>
-
-              {/* Global Language */}
-              <View className="bg-slate-800 border border-slate-700 rounded-2xl p-3.5 mb-3">
-                <View className="flex-row items-center mb-2.5">
-                  <Globe size={18} color="#a78bfa" />
-                  <Text className="text-white font-bold text-sm ml-2">{t('selectLanguage')}</Text>
-                </View>
-                <View className="flex-row flex-wrap gap-2">
-                  {SUPPORTED_LANGUAGES.map((langItem) => {
-                    const selected = globalLanguage === langItem.code;
-                    return (
-                      <Pressable
-                        key={langItem.code}
-                        onPress={async () => {
-                          playClickSound(soundEffectsEnabled);
-                          await setGlobalLanguage(langItem.code);
-                        }}
-                        className={`px-4 py-2 rounded-xl border ${
-                          selected
-                            ? 'bg-violet-600 border-violet-300'
-                            : 'bg-slate-900 border-slate-700'
-                        }`}
-                      >
-                        <Text className="text-white font-bold text-xs">{langItem.nativeLabel}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* Daily Word Target */}
-              <View className="bg-slate-800 border border-slate-700 rounded-2xl p-3.5 mb-3">
-                <Text className="text-white font-bold text-sm mb-2">
-                  🎯 {t('dailyWordTargetLabel')} ({activeProfile.daily_word_target || 5})
-                </Text>
-                <View className="flex-row flex-wrap gap-2 mb-2.5">
-                  {[5, 10, 15, 20].map((val) => {
-                    const active = (activeProfile.daily_word_target || 5) === val;
-                    return (
-                      <Pressable
-                        key={val}
-                        onPress={async () => {
-                          playClickSound(soundEffectsEnabled);
-                          await setDailyWordTarget(val);
-                        }}
-                        className={`px-3 py-1.5 rounded-xl border ${
-                          active
-                            ? 'bg-fuchsia-600 border-fuchsia-300'
-                            : 'bg-slate-900 border-slate-700'
-                        }`}
-                      >
-                        <Text className="text-white font-bold text-xs">{val}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <View className="flex-row gap-2">
-                  <TextInput
-                    value={customTargetInput}
-                    onChangeText={setCustomTargetInput}
-                    keyboardType="number-pad"
-                    placeholder="Custom (1-50)"
-                    placeholderTextColor="#64748b"
-                    className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-white text-xs"
-                  />
-                  <Pressable
-                    onPress={async () => {
-                      const num = Number(customTargetInput);
-                      if (num >= 1 && num <= 50) {
-                        playClickSound(soundEffectsEnabled);
-                        await setDailyWordTarget(num);
-                        setCustomTargetInput('');
-                      }
-                    }}
-                    className="bg-fuchsia-600 px-3 py-1.5 rounded-xl justify-center"
-                  >
-                    <Text className="text-white font-bold text-xs">Set</Text>
-                  </Pressable>
-                </View>
-              </View>
-
-              {/* Daily / Weekly Notification Reminders */}
-              <View className="bg-slate-800 border border-slate-700 rounded-2xl p-3.5 mb-3">
-                <View className="flex-row items-center mb-2">
-                  <Bell size={16} color="#fbbf24" />
-                  <Text className="text-white font-bold text-sm ml-2">Study Reminders (4h)</Text>
-                </View>
-                <Text className="text-slate-400 text-[10px] mb-2.5">
-                  Reminds every 4 hours until today’s/week’s task is solved.
-                </Text>
-
-                <View className="flex-row gap-1.5 mb-2.5">
-                  {(['DAILY', 'WEEKLY', 'OFF'] as ReminderFrequency[]).map((freq) => (
-                    <Pressable
-                      key={freq}
-                      onPress={() => {
-                        playClickSound(soundEffectsEnabled);
-                        setReminderConfig(freq, reminderSubject);
-                      }}
-                      className={`flex-1 py-1.5 rounded-xl border items-center ${
-                        reminderFrequency === freq
-                          ? 'bg-amber-500 border-amber-300'
-                          : 'bg-slate-900 border-slate-700'
-                      }`}
-                    >
-                      <Text
-                        className={`text-[11px] font-extrabold ${
-                          reminderFrequency === freq ? 'text-slate-950' : 'text-slate-300'
-                        }`}
-                      >
-                        {freq}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-
-                <View className="flex-row gap-1.5">
-                  {(['MATH', 'ENGLISH', 'BOTH'] as ReminderSubject[]).map((subj) => (
-                    <Pressable
-                      key={subj}
-                      onPress={() => {
-                        playClickSound(soundEffectsEnabled);
-                        setReminderConfig(reminderFrequency, subj);
-                      }}
-                      className={`flex-1 py-1.5 rounded-xl border items-center ${
-                        reminderSubject === subj
-                          ? 'bg-sky-600 border-sky-300'
-                          : 'bg-slate-900 border-slate-700'
-                      }`}
-                    >
-                      <Text className="text-[11px] font-extrabold text-white">{subj}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-
-              {/* Cloud Sync Button */}
-              <View className="bg-slate-800 border border-slate-700 rounded-2xl p-3.5 mb-4">
-                <Text className="text-white font-bold text-sm mb-1">☁️ Cloud Sync</Text>
-                <Text className="text-slate-400 text-[10px] mb-2.5">
-                  Auto-syncs on app open. Tap below to manually refresh lessons, vocabulary &amp; scores.
-                </Text>
-                <Pressable
-                  onPress={async () => {
-                    playClickSound(soundEffectsEnabled);
-                    setSyncStatusMsg('Syncing...');
-                    const ok = await syncAllNow();
-                    setSyncStatusMsg(
-                      ok
-                        ? '✓ Synced lessons, vocab, games & profile!'
-                        : '✕ Server unreachable right now.'
-                    );
-                  }}
-                  className="bg-emerald-600 py-2.5 rounded-xl items-center"
-                >
-                  <Text className="text-white font-bold text-xs">Sync Now</Text>
-                </Pressable>
-                {syncStatusMsg && (
-                  <Text className="text-sky-300 text-[11px] font-semibold mt-2 text-center">
-                    {syncStatusMsg}
-                  </Text>
-                )}
-              </View>
-            </ScrollView>
-
-            <Text className="text-slate-500 text-xs text-center pt-2">
-              Math & English Guru • Offline Ready
-            </Text>
-          </View>
-
-          <Pressable className="flex-1" onPress={() => setMenuOpen(false)} />
-        </View>
-      </Modal>
-
-      {/* Solid Profile Switcher, Editor & Creator Modal (Finger-Tracking Swipe Down) */}
-      <Modal visible={profileModalOpen} animationType="slide" transparent>
-        <View className="flex-1 justify-end bg-black/75">
-          <Pressable className="flex-1" onPress={closeProfileModal} />
-          <Animated.View
-            style={{ transform: [{ translateY: sheetTranslateY }] }}
-            className="bg-slate-900 border-t-2 border-sky-400 rounded-t-3xl px-5 pt-3 pb-6 max-h-[88%]"
-          >
-            <View {...panResponder.panHandlers} className="items-center py-2.5 mb-2">
-              <View className="w-16 h-1.5 rounded-full bg-slate-600" />
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <View className="flex-row items-center justify-between mb-3">
-                <Text className="text-white text-lg font-extrabold">{t('switchProfile')}</Text>
-                <Pressable
-                  onPress={closeProfileModal}
-                  className="bg-slate-800 px-3 py-1 rounded-full"
-                >
-                  <Text className="text-slate-300 text-xs font-bold">✕</Text>
-                </Pressable>
-              </View>
-
-              {profiles.map((p) => {
-                const isSelected = p.id === activeProfile.id;
-                return (
-                  <View
-                    key={p.id}
-                    className={`flex-row items-center justify-between p-3 rounded-2xl mb-2.5 border-2 ${
-                      isSelected
-                        ? 'bg-sky-950 border-sky-400'
-                        : 'bg-slate-800 border-slate-700'
-                    }`}
-                  >
-                    <Pressable
-                      onPress={async () => {
-                        playClickSound(soundEffectsEnabled);
-                        await switchProfile(p.id);
-                        setProfileModalOpen(false);
-                      }}
-                      className="flex-row items-center flex-1"
-                    >
-                      <Text className="text-2xl mr-3">{AVATARS[p.avatar] ?? '🦉'}</Text>
-                      <View>
-                        <Text className="text-white font-bold">{p.name}</Text>
-                        <Text className="text-slate-300 text-xs">
-                          {t('standard', { num: p.standard })} • {p.total_marks} pts
-                        </Text>
-                      </View>
-                    </Pressable>
-
-                    <View className="flex-row items-center gap-2">
-                      {isSelected && <UserCheck size={18} color="#38bdf8" />}
-                      <Pressable
-                        onPress={() => openEditMode(p)}
-                        className="bg-slate-700 p-2 rounded-xl"
-                      >
-                        <Pencil size={15} color="#fde68a" />
-                      </Pressable>
-                      <Pressable
-                        onPress={() => {
-                          playClickSound(soundEffectsEnabled);
-                          Alert.alert(
-                            'Delete Student Profile?',
-                            `Are you sure you want to delete "${p.name}"? All local scores and progress for this student will be removed.`,
-                            [
-                              { text: 'Cancel', style: 'cancel' },
-                              {
-                                text: 'Delete',
-                                style: 'destructive',
-                                onPress: async () => {
-                                  await deleteProfile(p.id);
-                                  if (editingProfileId === p.id) {
-                                    openAddMode();
-                                  }
-                                },
-                              },
-                            ]
-                          );
-                        }}
-                        className="bg-rose-950 border border-rose-500/40 p-2 rounded-xl"
-                      >
-                        <Trash2 size={15} color="#fda4af" />
-                      </Pressable>
-                    </View>
-                  </View>
-                );
-              })}
-
-              <View className="mt-3 p-4 rounded-2xl bg-slate-800 border border-slate-700">
-                <View className="flex-row items-center justify-between mb-2">
-                  <Text className="text-sky-300 font-extrabold text-sm">
-                    {editingProfileId ? '✏️ Edit Student Profile' : `+ ${t('addProfile')}`}
-                  </Text>
-                  {editingProfileId && (
-                    <Pressable onPress={openAddMode}>
-                      <Text className="text-xs text-slate-400 underline">New Profile</Text>
-                    </Pressable>
-                  )}
-                </View>
-
-                <TextInput
-                  value={formName}
-                  onChangeText={setFormName}
-                  placeholder={t('studentName')}
-                  placeholderTextColor="#94a3b8"
-                  className="bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-white mb-3"
-                />
-
-                <View className="flex-row justify-between mb-3">
-                  {Object.entries(AVATARS).map(([key, emoji]) => (
-                    <Pressable
-                      key={key}
-                      onPress={() => {
-                        playClickSound(soundEffectsEnabled);
-                        setFormAvatar(key);
-                      }}
-                      className={`p-2.5 rounded-xl border ${
-                        formAvatar === key
-                          ? 'bg-sky-600 border-sky-300'
-                          : 'bg-slate-900 border-slate-700'
-                      }`}
-                    >
-                      <Text className="text-2xl">{emoji}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-
-                <Text className="text-slate-300 text-xs mb-2">{t('selectStandard')}</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-4">
-                  {STANDARDS.map((s) => (
-                    <Pressable
-                      key={s}
-                      onPress={() => {
-                        playClickSound(soundEffectsEnabled);
-                        setFormStd(s);
-                      }}
-                      className={`mr-2 px-3.5 py-2 rounded-xl border ${
-                        formStd === s
-                          ? 'bg-sky-500 border-sky-300'
-                          : 'bg-slate-900 border-slate-700'
-                      }`}
-                    >
-                      <Text className="text-white font-bold text-xs">{s}</Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-
-                <View className="flex-row gap-3">
-                  <Pressable
-                    onPress={() => {
-                      playClickSound(soundEffectsEnabled);
-                      closeProfileModal();
-                    }}
-                    className="flex-1 bg-slate-700 py-3.5 rounded-xl items-center"
-                  >
-                    <Text className="text-slate-200 font-bold">{t('cancel')}</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={handleSaveProfile}
-                    className="flex-1 bg-sky-500 py-3.5 rounded-xl flex-row items-center justify-center"
-                  >
-                    <Plus size={18} color="#fff" />
-                    <Text className="text-white font-bold ml-1">
-                      {editingProfileId ? 'Save Changes' : t('createProfile')}
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            </ScrollView>
-          </Animated.View>
-        </View>
-      </Modal>
+      <LeaveGameModal
+        visible={exitAppModalOpen}
+        accent={isEnglishMode ? 'fuchsia' : 'sky'}
+        soundEffectsEnabled={soundEffectsEnabled}
+        badgeText="👋 Leaving Already?"
+        titleText={t('exitAppTitle')}
+        bodyText={t('exitAppBody')}
+        stayText={t('stayAndPlay')}
+        confirmText={t('yesExitApp')}
+        confirmIcon="exit"
+        onResume={() => setExitAppModalOpen(false)}
+        onGoHome={() => {
+          setExitAppModalOpen(false);
+          BackHandler.exitApp();
+        }}
+      />
     </SafeAreaView>
   );
 }

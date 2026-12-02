@@ -38,7 +38,7 @@ const CONTENT_GUIDE = [
   {
     title: 'English Games',
     href: '/admin/games',
-    where: 'Mobile App → English → English Mini-Games (Missing Word / Spelling / Meaning / Picture)',
+    where: 'Mobile App → English → English Games (Missing Word / Spelling / Meaning / Picture)',
     how: 'Add custom questions for any Standard (1–10), Level (1–3), and Game Type. Synced questions are prioritized in the app.',
     color: 'border-emerald-500/40 bg-emerald-950/30',
   },
