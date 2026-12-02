@@ -352,7 +352,7 @@ export default function EnglishGamePlayScreen() {
           : 'Keep Practicing!';
 
     return (
-      <SafeAreaView className="flex-1 bg-slate-950 px-5 justify-center">
+      <SafeAreaView key="eng-round-done" className="flex-1 bg-slate-950 px-5 justify-center">
         <View className="bg-slate-900 border-4 border-fuchsia-400 rounded-3xl p-6 items-center shadow-2xl">
           <View className="bg-fuchsia-500/20 border-2 border-fuchsia-300/60 p-4 rounded-3xl">
             <Animated.View style={{ transform: [{ translateY: iconTranslateY }] }}>
@@ -436,11 +436,11 @@ export default function EnglishGamePlayScreen() {
       : currentQuestion.questionText;
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-950">
+    <SafeAreaView key="eng-round-active" className="flex-1 bg-slate-950">
       <ScrollView className="flex-1 px-4 pt-2" contentContainerStyle={{ paddingBottom: 24 }}>
         {/* Arcade HUD Header */}
         <View className="flex-row items-center justify-between gap-2 mb-2.5">
-          <View className={`flex-row items-center px-3 py-1.5 rounded-2xl border ${gameLogo.badgeClass}`}>
+          <View key="eng-logo-pill" className={`flex-row items-center px-3 py-1.5 rounded-2xl border ${gameLogo.badgeClass}`}>
             <Animated.Text
               style={{ transform: [{ translateY: iconTranslateY }, { rotate: iconRotate }] }}
               className="text-base mr-1.5"
@@ -450,15 +450,15 @@ export default function EnglishGamePlayScreen() {
             <Text className="text-white font-black text-xs">{gameLogo.label}</Text>
           </View>
 
-          <View className="flex-row items-center gap-1.5">
-            {streak >= 2 && (
-              <View className="bg-orange-500/25 border border-orange-400/60 px-2.5 py-1 rounded-full flex-row items-center">
+          <View key="eng-hud-stats" className="flex-row items-center gap-1.5">
+            {streak >= 2 ? (
+              <View key="eng-streak-pill" className="bg-orange-500/25 border border-orange-400/60 px-2.5 py-1 rounded-full flex-row items-center">
                 <Flame size={12} color="#fb923c" />
                 <Text className="text-orange-200 font-black text-[11px] ml-0.5">{streak}x</Text>
               </View>
-            )}
+            ) : null}
 
-            <View className="bg-amber-400/20 border border-amber-400/50 px-2.5 py-1 rounded-full flex-row items-center">
+            <View key="eng-score-pill" className="bg-amber-400/20 border border-amber-400/50 px-2.5 py-1 rounded-full flex-row items-center">
               <Trophy size={12} color="#fbbf24" />
               <Text
                 style={{ fontVariant: ['tabular-nums'] }}
@@ -468,8 +468,9 @@ export default function EnglishGamePlayScreen() {
               </Text>
             </View>
 
-            {timerEnabled && (
+            {timerEnabled ? (
               <View
+                key="eng-timer-pill"
                 className={`flex-row items-center px-3 py-1 rounded-full border ${
                   timerUrgent
                     ? 'bg-rose-950 border-rose-400'
@@ -495,7 +496,7 @@ export default function EnglishGamePlayScreen() {
                   {timeLeft.toFixed(1)}s
                 </Text>
               </View>
-            )}
+            ) : null}
           </View>
         </View>
 
