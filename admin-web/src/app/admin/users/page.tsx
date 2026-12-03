@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Eye, EyeOff, Pencil, Trash2 } from 'lucide-react';
 import { AdminShell } from '@/components/AdminShell';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { DataTable } from '@/components/DataTable';
@@ -164,8 +165,8 @@ export default function AdminUsersPage() {
               sortValue: (u) => u.username,
               render: (u) => (
                 <div>
-                  <div className="font-bold text-white text-sm">{u.name}</div>
-                  <div className="text-xs text-sky-400 font-mono">@{u.username}</div>
+                  <div className="font-bold text-slate-900 dark:text-white text-sm">{u.name}</div>
+                  <div className="text-xs text-sky-600 dark:text-sky-400 font-mono">@{u.username}</div>
                 </div>
               ),
             },
@@ -174,7 +175,7 @@ export default function AdminUsersPage() {
               label: 'Role',
               sortValue: (u) => u.role,
               render: (u) => (
-                <span className="text-xs font-bold bg-indigo-950 text-indigo-300 px-2.5 py-1 rounded-full">
+                <span className="text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:border-transparent dark:bg-indigo-950 dark:text-indigo-300 px-2.5 py-1 rounded-full">
                   {u.role}
                 </span>
               ),
@@ -183,11 +184,11 @@ export default function AdminUsersPage() {
               key: 'permissions',
               label: 'Allowed Modules',
               render: (u) => (
-                <div className="flex flex-wrap gap-1 max-w-xs">
+                <div className="flex flex-wrap gap-1">
                   {u.permissions.map((p) => (
                     <span
                       key={p}
-                      className="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded-md"
+                      className="text-[10px] bg-slate-100 text-slate-700 border border-slate-200 dark:border-transparent dark:bg-slate-800 dark:text-slate-300 px-2 py-0.5 rounded-md"
                     >
                       {p}
                     </span>
@@ -203,8 +204,8 @@ export default function AdminUsersPage() {
                 <span
                   className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
                     u.isActive
-                      ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30'
-                      : 'bg-rose-950 text-rose-400 border border-rose-500/30'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-500/30'
+                      : 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950 dark:text-rose-400 dark:border-rose-500/30'
                   }`}
                 >
                   {u.isActive ? 'Active' : 'Disabled'}
@@ -219,13 +220,14 @@ export default function AdminUsersPage() {
                 <div className="inline-flex items-center gap-1.5">
                   <button
                     onClick={() => setPendingConfirm({ type: 'TOGGLE', user: u })}
-                    className={`text-xs px-2.5 py-1 rounded-lg font-bold ${
+                    className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
                       u.isActive
-                        ? 'bg-amber-950/70 hover:bg-amber-900 text-amber-300'
-                        : 'bg-emerald-950/70 hover:bg-emerald-900 text-emerald-300'
+                        ? 'bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-950/70 dark:hover:bg-amber-900 dark:text-amber-300'
+                        : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800 dark:bg-emerald-950/70 dark:hover:bg-emerald-900 dark:text-emerald-300'
                     }`}
                   >
-                    {u.isActive ? 'Disable' : 'Enable'}
+                    {u.isActive ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                    <span>{u.isActive ? 'Disable' : 'Enable'}</span>
                   </button>
                   <button
                     onClick={() => {
@@ -237,15 +239,17 @@ export default function AdminUsersPage() {
                       setPermissions(u.permissions);
                       setIsActive(u.isActive);
                     }}
-                    className="text-xs bg-sky-900/60 hover:bg-sky-800 text-sky-300 px-2.5 py-1 rounded-lg font-bold"
+                    className="inline-flex items-center gap-1 text-xs bg-sky-100 hover:bg-sky-200 text-sky-800 dark:bg-sky-900/60 dark:hover:bg-sky-800 dark:text-sky-300 px-2.5 py-1 rounded-lg font-bold cursor-pointer"
                   >
-                    Edit
+                    <Pencil className="w-3 h-3" />
+                    <span>Edit</span>
                   </button>
                   <button
                     onClick={() => setPendingConfirm({ type: 'DELETE', user: u })}
-                    className="text-xs bg-rose-950/60 hover:bg-rose-900 text-rose-300 px-2.5 py-1 rounded-lg font-bold"
+                    className="inline-flex items-center gap-1 text-xs bg-rose-100 hover:bg-rose-200 text-rose-800 dark:bg-rose-950/60 dark:hover:bg-rose-900 dark:text-rose-300 px-2.5 py-1 rounded-lg font-bold cursor-pointer"
                   >
-                    Delete
+                    <Trash2 className="w-3 h-3" />
+                    <span>Delete</span>
                   </button>
                 </div>
               ),
@@ -256,17 +260,17 @@ export default function AdminUsersPage() {
         {/* Create / Edit Admin Form */}
         <form
           onSubmit={handleSave}
-          className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5"
+          className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5 shadow-xs"
         >
           <div className="flex items-center justify-between">
-            <h3 className="text-base font-extrabold text-white">
+            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
               {editId ? 'Edit Admin User' : 'Create New Admin User'}
             </h3>
             {editId && (
               <button
                 type="button"
                 onClick={resetForm}
-                className="text-xs text-slate-400 hover:text-white underline"
+                className="text-xs text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white underline"
               >
                 Cancel Edit
               </button>
@@ -275,27 +279,27 @@ export default function AdminUsersPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1">Username *</label>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Username *</label>
               <input
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="e.g. teacher1"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1">Display Name *</label>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Display Name *</label>
               <input
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Priya Sharma"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Password {editId ? '(Leave blank to keep)' : '*'}
               </label>
               <input
@@ -304,15 +308,15 @@ export default function AdminUsersPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Min 4 characters"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1">Role Preset</label>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Role Preset</label>
               <select
                 value={role}
                 onChange={(e) => handleRoleChange(e.target.value as AdminRole)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
               >
                 {ROLES.map((r) => (
                   <option key={r.value} value={r.value}>
@@ -324,7 +328,7 @@ export default function AdminUsersPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-300 mb-2">
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
               Module Permissions (Admin can only access checked modules)
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -335,8 +339,8 @@ export default function AdminUsersPage() {
                     key={mod.key}
                     className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer ${
                       checked
-                        ? 'bg-sky-950/40 border-sky-500/50 text-white'
-                        : 'bg-slate-950 border-slate-800 text-slate-400'
+                        ? 'bg-sky-50 border-sky-300 text-slate-900 dark:bg-sky-950/40 dark:border-sky-500/50 dark:text-white'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 dark:bg-slate-950 dark:border-slate-800 dark:text-slate-400'
                     }`}
                   >
                     <input
@@ -347,7 +351,7 @@ export default function AdminUsersPage() {
                     />
                     <div>
                       <div className="text-xs font-bold">{mod.label}</div>
-                      <div className="text-[10px] text-slate-400">{mod.description}</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">{mod.description}</div>
                     </div>
                   </label>
                 );
@@ -356,7 +360,7 @@ export default function AdminUsersPage() {
           </div>
 
           <div className="flex items-center justify-between pt-1">
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-300">
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
               <input
                 type="checkbox"
                 checked={isActive}
@@ -374,7 +378,7 @@ export default function AdminUsersPage() {
           </div>
 
           {statusMsg && (
-            <div className="text-xs font-bold text-sky-300 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+            <div className="text-xs font-bold text-sky-700 dark:text-sky-300 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2">
               {statusMsg}
             </div>
           )}
