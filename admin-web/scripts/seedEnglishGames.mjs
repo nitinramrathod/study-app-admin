@@ -32,8 +32,21 @@ const ALL_GAME_ITEMS = [
 function validateDataset(items) {
   const expectedTypes = ['MISSING_WORD', 'SPELLING_MASTER', 'MEANING_MATCH', 'IMAGE_GUESS'];
   const countByType = Object.fromEntries(expectedTypes.map((t) => [t, 0]));
+  const gridCounts = {};
   const seenIds = new Set();
-  const seenQuestions = new Set();
+  const seenQuestions = new Set([
+    'MISSING_WORD::the sun ___ brightly.',
+    'MISSING_WORD::i have ___ umbrella.',
+    'MISSING_WORD::birds ___ in the sky.',
+    'MISSING_WORD::we ___ playing cricket.',
+    'MISSING_WORD::he has ___ his homework.',
+    'MISSING_WORD::gold is ___ than iron.',
+  ]);
+  const seenTargetsByType = {
+    SPELLING_MASTER: new Set(),
+    IMAGE_GUESS: new Set(),
+    MEANING_MATCH_WORD: new Set(),
+  };
 
   for (const item of items) {
     if (!item.id || seenIds.has(item.id)) {
@@ -53,6 +66,9 @@ function validateDataset(items) {
       throw new Error(`Invalid level on ${item.id}: ${item.level}`);
     }
 
+    const gridKey = `${item.gameType}:${item.standard}:${item.level}`;
+    gridCounts[gridKey] = (gridCounts[gridKey] || 0) + 1;
+
     if (!item.prompt?.en?.trim() || !item.prompt?.hi?.trim()) {
       throw new Error(`Missing bilingual prompt on ${item.id}`);
     }
@@ -64,6 +80,26 @@ function validateDataset(items) {
       throw new Error(`Duplicate questionText on ${item.id}: ${item.questionText}`);
     }
     seenQuestions.add(qSig);
+
+    if (item.gameType === 'SPELLING_MASTER' || item.gameType === 'IMAGE_GUESS') {
+      const targetKey = item.correctAnswer.trim().toLowerCase();
+      if (seenTargetsByType[item.gameType].has(targetKey)) {
+        throw new Error(`Duplicate target "${item.correctAnswer}" in ${item.gameType} on ${item.id}`);
+      }
+      seenTargetsByType[item.gameType].add(targetKey);
+    }
+
+    if (item.gameType === 'MEANING_MATCH') {
+      const m = item.questionText.match(/What does "([^"]+)" mean/i);
+      if (!m) {
+        throw new Error(`Unexpected MEANING_MATCH question format on ${item.id}`);
+      }
+      const targetWord = m[1].trim().toLowerCase();
+      if (seenTargetsByType.MEANING_MATCH_WORD.has(targetWord)) {
+        throw new Error(`Duplicate MEANING_MATCH target word "${targetWord}" on ${item.id}`);
+      }
+      seenTargetsByType.MEANING_MATCH_WORD.add(targetWord);
+    }
 
     if (!Array.isArray(item.options) || item.options.length !== 4) {
       throw new Error(`Expected 4 options on ${item.id}`);
@@ -93,8 +129,16 @@ function validateDataset(items) {
   }
 
   for (const gameType of expectedTypes) {
-    if (countByType[gameType] !== 50) {
-      throw new Error(`Expected 50 items for ${gameType}, found ${countByType[gameType]}`);
+    if (countByType[gameType] !== 150) {
+      throw new Error(`Expected 150 items for ${gameType}, found ${countByType[gameType]}`);
+    }
+    for (let std = 1; std <= 10; std++) {
+      for (let lvl = 1; lvl <= 3; lvl++) {
+        const key = `${gameType}:${std}:${lvl}`;
+        if (gridCounts[key] !== 5) {
+          throw new Error(`Expected 5 items for ${key}, found ${gridCounts[key] || 0}`);
+        }
+      }
     }
   }
 

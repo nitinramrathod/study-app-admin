@@ -1,4 +1,6 @@
-export const IMAGE_GUESS_QUESTIONS = [
+import { IMAGE_GUESS_EXTRA_100 } from './englishGamesImageGuessExtra.mjs';
+
+const IMAGE_GUESS_BASE_50 = [
   // Standard 1 (5)
   {
     id: 'ig_rw_01',
@@ -406,9 +408,9 @@ export const IMAGE_GUESS_QUESTIONS = [
     gameType: 'IMAGE_GUESS',
     prompt: { en: 'Look at the picture and read the sentence. Guess the right word:', hi: 'चित्र देखें और वाक्य पढ़कर सही नाम चुनें:' },
     imageEmoji: '🍯',
-    questionText: 'This golden sweet food is stored in wax honeycombs and tastes delicious on warm toast.',
+    questionText: 'This golden sweet food is stored in wax cells by busy worker bees and tastes delicious on warm toast.',
     description: {
-      en: 'This golden sweet food is stored in wax honeycombs and tastes delicious on warm toast.',
+      en: 'This golden sweet food is stored in wax cells by busy worker bees and tastes delicious on warm toast.',
       hi: 'मोम के छत्ते में जमा यह सुनहरा मीठा पदार्थ गरम टोस्ट पर लगाने में बहुत स्वादिष्ट लगता है।',
     },
     options: ['Honey', 'Vinegar', 'Mustard', 'Cheese'],
@@ -868,4 +870,9 @@ export const IMAGE_GUESS_QUESTIONS = [
     hint: { en: 'Renewable power harnessed directly from sunlight.', hi: 'सूर्य की रोशनी से मिलने वाली स्वच्छ ऊर्जा।' },
     explanation: { en: '🌞 Solar Energy (सौर ऊर्जा) provides clean renewable electricity from sunlight.', hi: '🌞 Solar Energy (सौर ऊर्जा) पर्यावरण के अनुकूल अक्षय ऊर्जा है।' },
   },
+];
+
+export const IMAGE_GUESS_QUESTIONS = [
+  ...IMAGE_GUESS_BASE_50,
+  ...IMAGE_GUESS_EXTRA_100,
 ];

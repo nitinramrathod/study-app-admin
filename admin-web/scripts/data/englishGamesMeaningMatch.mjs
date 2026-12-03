@@ -1,4 +1,6 @@
-export const MEANING_MATCH_QUESTIONS = [
+import { MEANING_MATCH_EXTRA_100 } from './englishGamesMeaningMatchExtra.mjs';
+
+const MEANING_MATCH_BASE_50 = [
   // Standard 1 (5)
   {
     id: 'mm_rw_01',
@@ -618,4 +620,9 @@ export const MEANING_MATCH_QUESTIONS = [
     hint: { en: 'Encourage the growth or development of something.', hi: 'किसी अच्छे गुण के विकास को प्रोत्साहित करना।' },
     explanation: { en: '"Foster" means बढ़ावा देना / पोषित करना.', hi: '"foster" का हिंदी अर्थ "बढ़ावा देना" होता है।' },
   },
+];
+
+export const MEANING_MATCH_QUESTIONS = [
+  ...MEANING_MATCH_BASE_50,
+  ...MEANING_MATCH_EXTRA_100,
 ];

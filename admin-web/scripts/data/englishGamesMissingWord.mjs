@@ -1,4 +1,6 @@
-export const MISSING_WORD_QUESTIONS = [
+import { MISSING_WORD_EXTRA_100 } from './englishGamesMissingWordExtra.mjs';
+
+const MISSING_WORD_BASE_50 = [
   // Standard 1 (5)
   {
     id: 'mw_rw_01',
@@ -619,3 +621,5 @@ export const MISSING_WORD_QUESTIONS = [
     explanation: { en: '"Pragmatic" describes a sensible, realistic approach based on facts.', hi: 'व्यावहारिक और ठोस योजना के लिए "pragmatic" उपयुक्त विशेषण है।' },
   },
 ];
+
+export const MISSING_WORD_QUESTIONS = [...MISSING_WORD_BASE_50, ...MISSING_WORD_EXTRA_100];

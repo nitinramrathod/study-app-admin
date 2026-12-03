@@ -1,4 +1,6 @@
-export const SPELLING_MASTER_QUESTIONS = [
+import { SPELLING_MASTER_EXTRA_100 } from './englishGamesSpellingExtra.mjs';
+
+const SPELLING_MASTER_BASE_50 = [
   // Standard 1 (5)
   {
     id: 'sp_rw_01',
@@ -618,4 +620,9 @@ export const SPELLING_MASTER_QUESTIONS = [
     hint: { en: 'Single "c", single "l", ends with "-tate".', hi: 'एक "c", एक "l" और अंत में "-tate" आता है।' },
     explanation: { en: 'Correct spelling: "facilitate" (f-a-c-i-l-i-t-a-t-e), meaning सुगम बनाना.', hi: 'सही वर्तनी "facilitate" (सुगम बनाना) है।' },
   },
+];
+
+export const SPELLING_MASTER_QUESTIONS = [
+  ...SPELLING_MASTER_BASE_50,
+  ...SPELLING_MASTER_EXTRA_100,
 ];
