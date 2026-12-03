@@ -156,7 +156,10 @@ export default function HomeScreen() {
   };
 
   return (
-    <SafeAreaView className={`flex-1 ${isEnglishMode ? 'bg-purple-950' : 'bg-sky-950'}`}>
+    <SafeAreaView
+      edges={['top', 'bottom', 'left', 'right']}
+      className={`flex-1 ${isEnglishMode ? 'bg-purple-950' : 'bg-sky-950'}`}
+    >
       <ScrollView className="flex-1 px-5 pt-3" contentContainerStyle={{ paddingBottom: 36 }}>
         {/* Top Bar: Left Menu Button + Right Profile Pill (Solid Colors) */}
         <View className="flex-row items-center justify-between mb-3">
@@ -580,7 +583,6 @@ export default function HomeScreen() {
         speechEnabled={speechEnabled}
         reminderFrequency={reminderFrequency}
         reminderSubject={reminderSubject}
-        onNavigate={navigateWithSound}
         onToggleSound={setSoundEffectsEnabled}
         onToggleSpeech={setSpeechEnabled}
         onChangeLanguage={setGlobalLanguage}

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Modal, Pressable, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { Gamepad2, Home, LogOut, Play, Sparkles, Trophy, X } from 'lucide-react-native';
+import { ArrowLeft, Gamepad2, Home, LogOut, Play, Sparkles, Trophy, X } from 'lucide-react-native';
 import { playClickSound } from '../utils/soundEffects';
 
 interface LeaveGameModalProps {
@@ -16,7 +16,7 @@ interface LeaveGameModalProps {
   bodyText?: string;
   stayText?: string;
   confirmText?: string;
-  confirmIcon?: 'home' | 'exit';
+  confirmIcon?: 'home' | 'back' | 'exit';
   onResume: () => void;
   onGoHome: () => void;
 }
@@ -195,6 +195,8 @@ export function LeaveGameModal({
               >
                 {confirmIcon === 'exit' ? (
                   <LogOut size={18} color="#ffffff" />
+                ) : confirmIcon === 'back' ? (
+                  <ArrowLeft size={18} color="#ffffff" />
                 ) : (
                   <Home size={18} color="#ffffff" />
                 )}

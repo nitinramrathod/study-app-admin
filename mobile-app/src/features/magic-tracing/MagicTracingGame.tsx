@@ -432,7 +432,7 @@ export function MagicTracingGame() {
   const activeBestStars = activeItem ? progress.completedStars[activeItem.id] ?? 0 : 0;
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-950">
+    <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950">
       <ScrollView
         className="flex-1 px-4 pt-2"
         contentContainerStyle={{ paddingBottom: 32 }}

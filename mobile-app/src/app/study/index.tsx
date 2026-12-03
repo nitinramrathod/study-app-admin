@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -67,7 +68,7 @@ export default function StudyRoomScreen() {
   const completedInList = displayedLessons.filter((l) => completedSlugs.includes(l.slug)).length;
 
   return (
-    <View className="flex-1 bg-slate-950">
+    <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950">
       {/* Compact Kid-Friendly Study Room Hero */}
       <View className="mx-4 mt-3 mb-2.5 bg-indigo-600 border-2 border-indigo-400 border-b-4 border-b-indigo-800 rounded-3xl p-4 flex-row items-center justify-between">
         <View className="flex-row items-center flex-1 pr-3">
@@ -271,6 +272,6 @@ export default function StudyRoomScreen() {
           </>
         )}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }

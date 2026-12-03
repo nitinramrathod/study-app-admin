@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Animated, ScrollView, Text, View, type ViewStyle } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 function SkeletonBox({
   className = '',
@@ -101,10 +102,11 @@ export function LessonDetailSkeleton({ accent = 'sky' }: { accent?: 'sky' | 'vio
       : 'bg-indigo-950/30 border border-indigo-800/60';
 
   return (
-    <ScrollView
-      className="flex-1 bg-slate-950 px-5 pt-4"
-      contentContainerStyle={{ paddingBottom: 40 }}
-    >
+    <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950">
+      <ScrollView
+        className="flex-1 bg-slate-950 px-5 pt-4"
+        contentContainerStyle={{ paddingBottom: 40 }}
+      >
       {/* Title & Summary */}
       <SkeletonBox className="w-3/4 h-7 rounded-xl mb-2.5" />
       <SkeletonBox className="w-full h-3.5 rounded-md mb-1.5" />
@@ -160,7 +162,8 @@ export function LessonDetailSkeleton({ accent = 'sky' }: { accent?: 'sky' | 'vio
         </View>
         <SkeletonBox className="w-full h-12 rounded-2xl" />
       </View>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 

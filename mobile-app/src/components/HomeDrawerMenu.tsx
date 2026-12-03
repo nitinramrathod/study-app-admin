@@ -1,14 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import {
+  Animated,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import {
   Bell,
-  BookA,
-  BookOpen,
   Cloud,
-  Gamepad2,
+  ExternalLink,
   Globe,
-  History,
   Sparkles,
   Volume2,
   X,
@@ -20,14 +28,6 @@ import { playClickSound } from '../utils/soundEffects';
 import { AnimatedToggle } from './AnimatedToggle';
 import { AVATAR_EMOJIS } from './ProfilePopupModal';
 
-export type NavRoutePath =
-  | '/game/setup'
-  | '/study'
-  | '/english/lessons'
-  | '/game/magic-tracing'
-  | '/english/vocab'
-  | '/history';
-
 interface HomeDrawerMenuProps {
   visible: boolean;
   onClose: () => void;
@@ -38,13 +38,77 @@ interface HomeDrawerMenuProps {
   speechEnabled: boolean;
   reminderFrequency: ReminderFrequency;
   reminderSubject: ReminderSubject;
-  onNavigate: (path: NavRoutePath) => void;
   onToggleSound: (next: boolean) => void;
   onToggleSpeech: (next: boolean) => void;
   onChangeLanguage: (code: LanguageCode) => Promise<void>;
   onChangeDailyWordTarget: (target: number) => Promise<void>;
   onChangeReminder: (freq: ReminderFrequency, subj: ReminderSubject) => void;
   onSyncAll: () => Promise<boolean>;
+}
+
+const SOCIAL_LINKS = [
+  {
+    key: 'instagram',
+    label: 'Instagram',
+    url: 'https://www.instagram.com/protonitylearn',
+    btnClass: 'bg-pink-600 border-b-4 border-pink-800',
+  },
+  {
+    key: 'facebook',
+    label: 'Facebook',
+    url: 'https://www.facebook.com/protonitylearn',
+    btnClass: 'bg-blue-600 border-b-4 border-blue-800',
+  },
+  {
+    key: 'youtube',
+    label: 'YouTube',
+    url: 'https://www.youtube.com/@protonitylearn',
+    btnClass: 'bg-red-600 border-b-4 border-red-800',
+  },
+  {
+    key: 'twitter',
+    label: 'Twitter',
+    url: 'https://twitter.com/protonitylearn',
+    btnClass: 'bg-sky-500 border-b-4 border-sky-700',
+  },
+] as const;
+
+function SocialBrandIcon({ kind }: { kind: (typeof SOCIAL_LINKS)[number]['key'] }) {
+  switch (kind) {
+    case 'instagram':
+      return (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+          <Rect x="3" y="3" width="18" height="18" rx="5" stroke="#ffffff" strokeWidth="2.2" />
+          <Circle cx="12" cy="12" r="4" stroke="#ffffff" strokeWidth="2.2" />
+          <Circle cx="17.2" cy="6.8" r="1.2" fill="#ffffff" />
+        </Svg>
+      );
+    case 'facebook':
+      return (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M14.5 21v-8h2.6l.4-3h-3V8.1c0-.9.3-1.5 1.6-1.5h1.6V3.9c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4.1V10H8.7v3h2.6v8h3.2z"
+            fill="#ffffff"
+          />
+        </Svg>
+      );
+    case 'youtube':
+      return (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+          <Rect x="2.5" y="5" width="19" height="14" rx="4" stroke="#ffffff" strokeWidth="2.1" />
+          <Path d="M10 9.2l5.5 2.8-5.5 2.8V9.2z" fill="#ffffff" />
+        </Svg>
+      );
+    case 'twitter':
+      return (
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+          <Path
+            d="M21.5 6.6c-.7.3-1.4.5-2.2.6.8-.5 1.4-1.2 1.7-2.1-.7.4-1.6.8-2.4.9-.7-.7-1.7-1.2-2.8-1.2-2.1 0-3.8 1.7-3.8 3.8 0 .3 0 .6.1.9-3.2-.2-6-1.7-7.9-4-.3.6-.5 1.2-.5 1.9 0 1.3.7 2.5 1.7 3.2-.6 0-1.2-.2-1.7-.5v.1c0 1.8 1.3 3.4 3.1 3.7-.3.1-.7.1-1 .1-.2 0-.5 0-.7-.1.5 1.5 1.9 2.6 3.6 2.6-1.3 1-3 1.6-4.8 1.6-.3 0-.6 0-.9-.1 1.7 1.1 3.7 1.7 5.9 1.7 7.1 0 11-5.9 11-11v-.5c.8-.5 1.4-1.2 1.9-2z"
+            fill="#ffffff"
+          />
+        </Svg>
+      );
+  }
 }
 
 export function HomeDrawerMenu({
@@ -57,7 +121,6 @@ export function HomeDrawerMenu({
   speechEnabled,
   reminderFrequency,
   reminderSubject,
-  onNavigate,
   onToggleSound,
   onToggleSpeech,
   onChangeLanguage,
@@ -66,6 +129,7 @@ export function HomeDrawerMenu({
   onSyncAll,
 }: HomeDrawerMenuProps) {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   const [customTargetInput, setCustomTargetInput] = useState('');
   const [syncStatusMsg, setSyncStatusMsg] = useState<string | null>(null);
 
@@ -82,69 +146,6 @@ export function HomeDrawerMenu({
       }).start();
     }
   }, [slideAnim, visible]);
-
-  const jumpTo = (path: NavRoutePath) => {
-    onClose();
-    onNavigate(path);
-  };
-
-  const navTiles: {
-    path: NavRoutePath;
-    emoji: string;
-    label: string;
-    sub: string;
-    cardClass: string;
-    icon: React.ReactNode;
-  }[] = [
-    {
-      path: '/game/setup',
-      emoji: '🎮',
-      label: 'Math Games',
-      sub: 'Play & Win',
-      cardClass: 'bg-emerald-500 border-b-4 border-emerald-700',
-      icon: <Gamepad2 size={16} color="#ecfdf5" />,
-    },
-    {
-      path: '/study',
-      emoji: '📚',
-      label: 'Study Room',
-      sub: 'Math Lessons',
-      cardClass: 'bg-indigo-500 border-b-4 border-indigo-700',
-      icon: <BookOpen size={16} color="#eef2ff" />,
-    },
-    {
-      path: '/english/lessons',
-      emoji: '📖',
-      label: 'English',
-      sub: 'Grammar Fun',
-      cardClass: 'bg-violet-500 border-b-4 border-violet-700',
-      icon: <BookA size={16} color="#f5f3ff" />,
-    },
-    {
-      path: '/game/magic-tracing',
-      emoji: '🪄',
-      label: 'Magic Draw',
-      sub: 'ABC & 123',
-      cardClass: 'bg-fuchsia-500 border-b-4 border-fuchsia-700',
-      icon: <Sparkles size={16} color="#fdf4ff" />,
-    },
-    {
-      path: '/english/vocab',
-      emoji: '🗣️',
-      label: 'Word Power',
-      sub: 'Daily Words',
-      cardClass: 'bg-cyan-500 border-b-4 border-cyan-700',
-      icon: <Sparkles size={16} color="#ecfeff" />,
-    },
-    {
-      path: '/history',
-      emoji: '🌟',
-      label: 'My Stars',
-      sub: 'Past Scores',
-      cardClass: 'bg-amber-400 border-b-4 border-amber-600',
-      icon: <History size={16} color="#0f172a" />,
-    },
-  ];
 
   return (
     <Modal
@@ -163,7 +164,8 @@ export function HomeDrawerMenu({
         >
           {/* Vibrant Top Banner */}
           <View
-            className={`px-4 pt-11 pb-4 ${
+            style={{ paddingTop: Math.max(insets.top + 8, 44) }}
+            className={`px-4 pb-4 ${
               isEnglishMode ? 'bg-fuchsia-700' : 'bg-indigo-600'
             }`}
           >
@@ -218,43 +220,7 @@ export function HomeDrawerMenu({
             contentContainerStyle={{ paddingBottom: 28 }}
             showsVerticalScrollIndicator={false}
           >
-            {/* Zone 1: Quick Jump Navigation */}
-            <Text className="text-amber-300 text-xs font-black uppercase tracking-wider mb-2.5">
-              🧭 Quick Jump
-            </Text>
-            <View className="flex-row flex-wrap justify-between gap-y-2.5 mb-5">
-              {navTiles.map((tile) => {
-                const isLightTile = tile.path === '/history';
-                return (
-                  <Pressable
-                    key={tile.path}
-                    onPress={() => jumpTo(tile.path)}
-                    className={`w-[48.5%] rounded-2xl p-3 active:opacity-90 ${tile.cardClass}`}
-                  >
-                    <View className="flex-row items-center justify-between mb-1">
-                      <Text className="text-2xl">{tile.emoji}</Text>
-                      <View className="bg-black/15 p-1.5 rounded-xl">{tile.icon}</View>
-                    </View>
-                    <Text
-                      className={`font-black text-sm ${
-                        isLightTile ? 'text-slate-950' : 'text-white'
-                      }`}
-                    >
-                      {tile.label}
-                    </Text>
-                    <Text
-                      className={`text-[10px] font-bold ${
-                        isLightTile ? 'text-amber-950' : 'text-white/80'
-                      }`}
-                    >
-                      {tile.sub}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {/* Zone 2: Kid-Friendly System Settings */}
+            {/* Controls & Settings */}
             <Text className="text-sky-300 text-xs font-black uppercase tracking-wider mb-2.5">
               🎛️ My Controls &amp; Settings
             </Text>
@@ -497,11 +463,69 @@ export function HomeDrawerMenu({
                 </Text>
               )}
             </View>
+
+            {/* Brand & Official Website */}
+            <View className="bg-slate-800/95 border-2 border-indigo-500/40 rounded-3xl p-3.5 mb-3">
+              <View className="flex-row items-center mb-1.5">
+                <View className="w-8 h-8 rounded-xl bg-indigo-500/20 items-center justify-center mr-2">
+                  <Globe size={16} color="#a5b4fc" />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-white font-black text-sm">🌐 Protonity Learn</Text>
+                  <Text className="text-indigo-300 text-[10px] font-bold">
+                    Math English Expert
+                  </Text>
+                </View>
+              </View>
+              <Text className="text-slate-300 text-[11px] mb-2.5">
+                Visit our official website for updates, guides &amp; privacy info.
+              </Text>
+              <Pressable
+                onPress={() => {
+                  playClickSound(soundEffectsEnabled);
+                  void Linking.openURL('https://protonity.vercel.app').catch(() => {});
+                }}
+                className="bg-indigo-500 border-b-4 border-indigo-700 py-2.5 px-3 rounded-2xl flex-row items-center justify-center active:opacity-90"
+              >
+                <Text className="text-white font-black text-xs mr-1.5">
+                  protonity.vercel.app
+                </Text>
+                <ExternalLink size={14} color="#ffffff" />
+              </Pressable>
+            </View>
+
+            {/* Follow Us On Social Section */}
+            <View className="bg-slate-800/95 border-2 border-amber-400/40 rounded-3xl p-3.5 mb-2">
+              <Text className="text-amber-300 text-xs font-black uppercase tracking-wider mb-2.5 text-center">
+                📣 Follow Us On
+              </Text>
+              <View className="flex-row justify-between gap-2">
+                {SOCIAL_LINKS.map((item) => (
+                  <Pressable
+                    key={item.key}
+                    accessibilityLabel={item.label}
+                    onPress={() => {
+                      playClickSound(soundEffectsEnabled);
+                      void Linking.openURL(item.url).catch(() => {});
+                    }}
+                    className={`flex-1 py-2.5 rounded-2xl items-center justify-center active:scale-95 ${item.btnClass}`}
+                  >
+                    <SocialBrandIcon kind={item.key} />
+                    <Text className="text-white text-[9px] font-black mt-1" numberOfLines={1}>
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
           </ScrollView>
 
-          <View className="px-4 py-2.5 bg-slate-950/70 border-t border-slate-800">
+          <View
+            style={{ paddingBottom: Math.max(insets.bottom + 6, 12) }}
+            className="px-4 pt-2.5 bg-slate-950/70 border-t border-slate-800"
+          >
             <Text className="text-slate-400 text-[11px] font-bold text-center">
-              ✨ Math &amp; English Guru • Offline Ready
+              ✨ Protonity Learn • Math English Expert
             </Text>
           </View>
         </Animated.View>

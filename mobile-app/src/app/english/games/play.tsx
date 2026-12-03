@@ -232,7 +232,7 @@ export default function EnglishGamePlayScreen() {
           setShowHint(false);
           setTimeLeft(maxTime);
         }
-      }, 1900);
+      }, 950);
     },
     [finishEnglishGameRound, gameType, index, level, maxTime, standard]
   );
@@ -246,6 +246,7 @@ export default function EnglishGamePlayScreen() {
           clearInterval(interval);
           setAnswerState('NOT_GIVEN');
           setStreak(0);
+          stopSpeech();
           playWrongSound(soundEffectsEnabled);
           countsRef.current.notGiven += 1;
           setNotGivenCount(countsRef.current.notGiven);
@@ -270,7 +271,7 @@ export default function EnglishGamePlayScreen() {
               setShowHint(false);
               setTimeLeft(maxTime);
             }
-          }, 2500);
+          }, 1300);
 
           return 0;
         }
@@ -301,6 +302,7 @@ export default function EnglishGamePlayScreen() {
 
   const handleSelectOption = (opt: string) => {
     if (answerState !== 'IDLE' || !currentQuestion) return;
+    stopSpeech();
     playClickSound(soundEffectsEnabled);
     setSelectedOpt(opt);
 
@@ -341,6 +343,19 @@ export default function EnglishGamePlayScreen() {
     }
   };
 
+  const handleExitToPreviousScreen = () => {
+    playClickSound(soundEffectsEnabled);
+    stopSpeech();
+    if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
+    allowExitRef.current = true;
+    setExitModalOpen(false);
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/english/games');
+    }
+  };
+
   if (roundDone) {
     const accuracy = Math.round((correctCount / TOTAL_QUESTIONS) * 100);
     const stars = accuracy >= 80 ? '⭐⭐⭐' : accuracy >= 50 ? '⭐⭐' : '⭐';
@@ -352,7 +367,11 @@ export default function EnglishGamePlayScreen() {
           : 'Keep Practicing!';
 
     return (
-      <SafeAreaView key="eng-round-done" className="flex-1 bg-slate-950 px-5 justify-center">
+      <SafeAreaView
+        key="eng-round-done"
+        edges={['bottom', 'left', 'right']}
+        className="flex-1 bg-slate-950 px-5 justify-center"
+      >
         <View className="bg-slate-900 border-4 border-fuchsia-400 rounded-3xl p-6 items-center shadow-2xl">
           <View className="bg-fuchsia-500/20 border-2 border-fuchsia-300/60 p-4 rounded-3xl">
             <Animated.View style={{ transform: [{ translateY: iconTranslateY }] }}>
@@ -436,7 +455,11 @@ export default function EnglishGamePlayScreen() {
       : currentQuestion.questionText;
 
   return (
-    <SafeAreaView key="eng-round-active" className="flex-1 bg-slate-950">
+    <SafeAreaView
+      key="eng-round-active"
+      edges={['bottom', 'left', 'right']}
+      className="flex-1 bg-slate-950"
+    >
       <ScrollView className="flex-1 px-4 pt-2" contentContainerStyle={{ paddingBottom: 24 }}>
         {/* Arcade HUD Header */}
         <View className="flex-row items-center justify-between gap-2 mb-2.5">
@@ -666,8 +689,10 @@ export default function EnglishGamePlayScreen() {
         currentQuestion={index + 1}
         totalQuestions={TOTAL_QUESTIONS}
         marksEarned={marksEarned}
+        confirmIcon="back"
+        confirmText={t('goBackGames')}
         onResume={() => setExitModalOpen(false)}
-        onGoHome={handleGoHomeConfirmed}
+        onGoHome={handleExitToPreviousScreen}
       />
     </SafeAreaView>
   );

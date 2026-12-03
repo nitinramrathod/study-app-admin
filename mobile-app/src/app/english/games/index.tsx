@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Check, Flame, Play, Sparkles, Timer, Trophy, Zap } from 'lucide-react-native';
@@ -132,7 +133,8 @@ export default function EnglishGamesSetupScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
+    <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950">
+      <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
       {/* Hero Mission Banner */}
       <View className="bg-fuchsia-700 border-2 border-fuchsia-400 border-b-4 border-b-fuchsia-900 rounded-3xl p-4 mb-5">
         <View className="flex-row items-center justify-between mb-3">
@@ -347,6 +349,7 @@ export default function EnglishGamesSetupScreen() {
         </View>
         <Flame size={20} color="#fde68a" style={{ marginLeft: 10 }} />
       </Pressable>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }

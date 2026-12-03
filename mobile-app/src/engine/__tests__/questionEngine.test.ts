@@ -6,7 +6,11 @@ import {
   type StandardNumber,
 } from '../../../shared/contracts';
 import { generateSmartOptions } from '../distractorGenerator';
-import { generateQuestion, generateQuestionBatch } from '../questionGenerator';
+import {
+  generateQuestion,
+  generateQuestionBatch,
+  isValidVisibleMathQuestion,
+} from '../questionGenerator';
 
 const STANDARDS: StandardNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const LEVELS: DifficultyLevel[] = [1, 2, 3];
@@ -98,5 +102,27 @@ describe('Procedural Question Engine (Standards 1-10, Levels 1-5, All Operations
         expect(signatures.size).toBe(10);
       }
     }
+  });
+
+  it('ensures every generated question across all standards, levels, and operations has visible operands', () => {
+    for (const std of STANDARDS) {
+      for (const level of LEVELS) {
+        for (const op of OPERATIONS) {
+          const batch = generateQuestionBatch(std, level, op, 10);
+          for (const q of batch) {
+            expect(isValidVisibleMathQuestion(q)).toBe(true);
+            expect(q.expression).not.toMatch(/\b(NaN|undefined|null|Infinity)\b/i);
+          }
+        }
+      }
+    }
+  });
+
+  it('rejects expressions with missing operands or NaN via isValidVisibleMathQuestion', () => {
+    const sample = generateQuestion(5, 1, 'ADD');
+    expect(isValidVisibleMathQuestion(sample)).toBe(true);
+    expect(isValidVisibleMathQuestion({ ...sample, expression: '4.3 + ' })).toBe(false);
+    expect(isValidVisibleMathQuestion({ ...sample, expression: '4.3 + NaN' })).toBe(false);
+    expect(isValidVisibleMathQuestion({ ...sample, expression: '' })).toBe(false);
   });
 });

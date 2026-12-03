@@ -1001,37 +1001,78 @@ function generateBodmas(std: StandardNumber, level: DifficultyLevel): RawQuestio
   };
 }
 
+export function isValidVisibleMathQuestion(q: MathQuestion): boolean {
+  const expr = q.expression?.trim() ?? '';
+  if (!expr || expr.length > 28) return false;
+
+  const badTokens = /\b(NaN|undefined|null|Infinity)\b/i;
+  if (
+    badTokens.test(expr) ||
+    badTokens.test(q.prompt.en) ||
+    badTokens.test(q.prompt.hi) ||
+    badTokens.test(String(q.correctAnswer))
+  ) {
+    return false;
+  }
+
+  // Ensure no binary operator starts/ends the expression without a visible operand
+  if (/^[+×÷]|(\s[+\-−×÷=]\s*)$/.test(expr)) {
+    return false;
+  }
+
+  // Ensure every `+`, `×`, `÷` binary operator has visible text on both sides
+  const opParts = expr.split(/\s[+×÷]\s/);
+  if (opParts.some((part) => part.trim().length === 0)) {
+    return false;
+  }
+
+  if (!Array.isArray(q.options) || q.options.length !== 4) return false;
+  if (q.options.some((opt) => String(opt).trim().length === 0 || badTokens.test(String(opt)))) {
+    return false;
+  }
+  if (q.options[q.correctIndex] !== q.correctAnswer) return false;
+
+  return true;
+}
+
 export function generateQuestion(
   standard: StandardNumber,
   level: DifficultyLevel,
   operation: OperationType
 ): MathQuestion {
-  let raw: RawQuestion;
-  switch (operation) {
-    case 'ADD':
-      raw = generateAddition(standard, level);
-      break;
-    case 'SUB':
-      raw = generateSubtraction(standard, level);
-      break;
-    case 'MUL':
-      raw = generateMultiplication(standard, level);
-      break;
-    case 'DIV':
-      raw = generateDivision(standard, level);
-      break;
-    case 'SQRT':
-      raw = generateSquareRoot(standard, level);
-      break;
-    case 'BODMAS':
-      raw = generateBodmas(standard, level);
-      break;
-    case 'MIXED':
-      raw = generateMixedForStandard(standard, level);
-      break;
+  for (let attempt = 0; attempt < 15; attempt++) {
+    let raw: RawQuestion;
+    switch (operation) {
+      case 'ADD':
+        raw = generateAddition(standard, level);
+        break;
+      case 'SUB':
+        raw = generateSubtraction(standard, level);
+        break;
+      case 'MUL':
+        raw = generateMultiplication(standard, level);
+        break;
+      case 'DIV':
+        raw = generateDivision(standard, level);
+        break;
+      case 'SQRT':
+        raw = generateSquareRoot(standard, level);
+        break;
+      case 'BODMAS':
+        raw = generateBodmas(standard, level);
+        break;
+      case 'MIXED':
+        raw = generateMixedForStandard(standard, level);
+        break;
+    }
+
+    const q = buildQuestion(standard, level, operation, raw);
+    if (isValidVisibleMathQuestion(q)) {
+      return q;
+    }
   }
 
-  return buildQuestion(standard, level, operation, raw);
+  return buildQuestion(standard, level, operation, generateAddition(1, 1));
 }
 
 function questionSignature(q: MathQuestion): string {
@@ -1052,6 +1093,7 @@ export function generateQuestionBatch(
   while (questions.length < count && attempts < maxAttempts) {
     attempts += 1;
     const q = generateQuestion(standard, level, operation);
+    if (!isValidVisibleMathQuestion(q)) continue;
     const sig = questionSignature(q);
     if (!seen.has(sig)) {
       seen.add(sig);
@@ -1061,7 +1103,10 @@ export function generateQuestionBatch(
 
   // Fallback only if the parameter space has fewer than `count` distinct questions
   while (questions.length < count) {
-    questions.push(generateQuestion(standard, level, operation));
+    const q = generateQuestion(standard, level, operation);
+    if (isValidVisibleMathQuestion(q)) {
+      questions.push(q);
+    }
   }
 
   return questions;

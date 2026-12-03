@@ -288,7 +288,7 @@ export default function AbcdScreen() {
   const quizProgressPct = Math.round(((quizIdx + 1) / quizQuestions.length) * 100);
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-950 px-4 pt-2">
+    <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950 px-4 pt-2">
       {/* Kid-Friendly Mode & Audio Language Bar */}
       <View className="flex-row items-center justify-between mb-3 gap-2">
         <View className="flex-row bg-slate-900 border-2 border-slate-700 rounded-2xl p-1 flex-1">

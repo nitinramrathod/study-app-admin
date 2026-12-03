@@ -10,7 +10,7 @@ export const SUPPORTED_LANGUAGES: { code: LanguageCode; label: string; nativeLab
 const resources = {
   en: {
     translation: {
-      appName: 'Math Guru',
+      appName: 'Math English Expert',
       tagline: '95% Offline • Standards 1–10',
       standard: 'Std {{num}}',
       totalMarks: 'Total Marks',
@@ -79,10 +79,11 @@ const resources = {
       readLesson: 'Read Lesson Aloud',
       stopReading: 'Stop Reading',
       leaveGameTitle: 'Leave Current Game?',
-      leaveGameBody: 'Do you want to go back to Home or resume your math round?',
+      leaveGameBody: 'Do you want to go back to the games list or resume your round?',
       resumeGame: 'Resume Game',
       goHome: 'Go Home',
-      exitAppTitle: 'Close Math & English Guru?',
+      goBackGames: 'Back to Games List',
+      exitAppTitle: 'Close Math English Expert?',
       exitAppBody: 'Are you sure you want to exit the game? Your scores and progress are saved!',
       stayAndPlay: 'Stay & Play',
       yesExitApp: 'Yes, Exit',
@@ -110,7 +111,7 @@ const resources = {
   },
   hi: {
     translation: {
-      appName: 'मैथ गुरु',
+      appName: 'मैथ इंग्लिश एक्सपर्ट',
       tagline: '95% ऑफलाइन • कक्षा 1–10',
       standard: 'कक्षा {{num}}',
       totalMarks: 'कुल अंक',
@@ -179,9 +180,10 @@ const resources = {
       readLesson: 'पाठ बोलकर सुनाएँ',
       stopReading: 'पढ़ना रोकें',
       leaveGameTitle: 'गेम छोड़ें?',
-      leaveGameBody: 'क्या आप होम स्क्रीन पर जाना चाहते हैं या गेम जारी रखना चाहते हैं?',
+      leaveGameBody: 'क्या आप गेम्स सूची पर वापस जाना चाहते हैं या गेम जारी रखना चाहते हैं?',
       resumeGame: 'गेम जारी रखें',
       goHome: 'होम जाएँ',
+      goBackGames: 'गेम्स सूची पर जाएँ',
       exitAppTitle: 'ऐप बंद करें?',
       exitAppBody: 'क्या आप सच में गेम बंद करना चाहते हैं? आपके सभी अंक और प्रगति सुरक्षित हैं!',
       stayAndPlay: 'खेलते रहें',

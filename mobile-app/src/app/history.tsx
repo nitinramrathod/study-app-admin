@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { getActivityHistory, type ActivityHistoryRecord } from '../db/database';
 import { useAppStore } from '../store/useAppStore';
@@ -31,7 +32,8 @@ export default function HistoryScreen() {
   }, [activeProfile]);
 
   return (
-    <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 32 }}>
+    <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950">
+      <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 32 }}>
       {entries.length === 0 ? (
         <View className="bg-slate-900 border border-slate-800 rounded-3xl p-6 items-center mt-4">
           <Text className="text-slate-400 text-center text-sm">{t('noSessionsYet')}</Text>
@@ -77,6 +79,7 @@ export default function HistoryScreen() {
           );
         })
       )}
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }

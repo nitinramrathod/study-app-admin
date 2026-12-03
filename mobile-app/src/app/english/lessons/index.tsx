@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -43,7 +44,7 @@ export default function EnglishLessonsScreen() {
   const completedInList = englishLessons.filter((l) => completedSlugs.includes(l.slug)).length;
 
   return (
-    <View className="flex-1 bg-slate-950">
+    <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950">
       {/* Compact Kid-Friendly English Study Room Hero */}
       <View className="mx-4 mt-3 mb-2.5 bg-violet-600 border-2 border-violet-400 border-b-4 border-b-violet-900 rounded-3xl p-4 flex-row items-center justify-between">
         <View className="flex-row items-center flex-1 pr-3">
@@ -208,6 +209,6 @@ export default function EnglishLessonsScreen() {
           </>
         )}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }

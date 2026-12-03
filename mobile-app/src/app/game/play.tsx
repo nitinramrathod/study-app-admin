@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -27,6 +28,7 @@ import {
   type DifficultyLevel,
   type OperationType,
 } from '../../../shared/contracts';
+import { CartoonBoardFace, type BoardFaceMood } from '../../components/CartoonBoardFace';
 import { LeaveGameModal } from '../../components/LeaveGameModal';
 import { generateQuestionBatch } from '../../engine/questionGenerator';
 import { useAppStore } from '../../store/useAppStore';
@@ -42,6 +44,7 @@ type AnswerState = 'IDLE' | 'CORRECT' | 'WRONG' | 'NOT_GIVEN';
 
 const TOTAL_QUESTIONS = 10;
 const CHALK_FONT = Platform.OS === 'ios' ? 'Chalkduster' : 'casual';
+const CHALK_WEIGHT: '700' = '700';
 const DISPLAY_FONT = Platform.OS === 'ios' ? 'AvenirNext-Heavy' : 'sans-serif-condensed';
 
 const OP_LOGOS: Record<
@@ -169,7 +172,7 @@ export default function GamePlayScreen() {
   const advanceNext = useCallback(
     (nextCorrect: number, nextWrong: number, nextNotGiven: number, nextMarks: number) => {
       if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
-      const delay = 1800;
+      const delay = 1050;
       advanceTimerRef.current = setTimeout(async () => {
         if (index + 1 >= totalQuestions) {
           setRoundDone(true);
@@ -217,6 +220,7 @@ export default function GamePlayScreen() {
           clearInterval(interval);
           setAnswerState('NOT_GIVEN');
           setStreak(0);
+          stopSpeech();
           playWrongSound(soundEffectsEnabled);
           countsRef.current.notGiven += 1;
           setNotGivenCount(countsRef.current.notGiven);
@@ -244,7 +248,7 @@ export default function GamePlayScreen() {
               setSelectedIdx(null);
               setTimeLeft(maxTime);
             }
-          }, 2500);
+          }, 1350);
 
           return 0;
         }
@@ -278,6 +282,7 @@ export default function GamePlayScreen() {
 
   const handleSelectOption = (optIdx: number) => {
     if (answerState !== 'IDLE' || !currentQuestion) return;
+    stopSpeech();
     playClickSound(soundEffectsEnabled);
     setSelectedIdx(optIdx);
 
@@ -335,6 +340,19 @@ export default function GamePlayScreen() {
     }
   };
 
+  const handleExitToPreviousScreen = () => {
+    playClickSound(soundEffectsEnabled);
+    stopSpeech();
+    if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
+    allowExitRef.current = true;
+    setExitModalOpen(false);
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace(isDailyChallenge ? '/' : '/game/setup');
+    }
+  };
+
   if (roundDone) {
     const accuracy = Math.round((correctCount / Math.max(1, totalQuestions)) * 100);
     const stars = accuracy >= 80 ? '⭐⭐⭐' : accuracy >= 50 ? '⭐⭐' : '⭐';
@@ -346,7 +364,11 @@ export default function GamePlayScreen() {
           : 'Keep Practicing!';
 
     return (
-      <SafeAreaView key="math-round-done" className="flex-1 bg-slate-950 px-5 justify-center">
+      <SafeAreaView
+        key="math-round-done"
+        edges={['bottom', 'left', 'right']}
+        className="flex-1 bg-slate-950 px-5 justify-center"
+      >
         <View className="bg-slate-900 border-4 border-amber-400 rounded-3xl p-6 items-center shadow-2xl">
           <View className="bg-amber-400/20 border-2 border-amber-300/60 p-4 rounded-3xl">
             <Animated.View style={{ transform: [{ translateY: iconTranslateY }] }}>
@@ -409,9 +431,35 @@ export default function GamePlayScreen() {
   const progressPct = Math.round(((index + 1) / totalQuestions) * 100);
   const timerUrgent = timeLeft <= 5;
   const timerWarn = timeLeft > 5 && timeLeft <= 10;
+  const faceMood: BoardFaceMood =
+    answerState === 'CORRECT'
+      ? 'HAPPY'
+      : answerState === 'WRONG' || answerState === 'NOT_GIVEN'
+        ? 'SAD'
+        : 'THINKING';
+  const faceCaption =
+    faceMood === 'HAPPY'
+      ? lang === 'hi'
+        ? 'शाबाश!'
+        : 'Yay!'
+      : faceMood === 'SAD'
+        ? answerState === 'NOT_GIVEN'
+          ? lang === 'hi'
+            ? 'समय!'
+            : 'Time!'
+          : lang === 'hi'
+            ? 'ओह!'
+            : 'Oops!'
+        : lang === 'hi'
+          ? 'सोचें...'
+          : 'Hmm...';
 
   return (
-    <SafeAreaView key="math-round-active" className="flex-1 bg-slate-950">
+    <SafeAreaView
+      key="math-round-active"
+      edges={['bottom', 'left', 'right']}
+      className="flex-1 bg-slate-950"
+    >
       <ScrollView className="flex-1 px-4 pt-2" contentContainerStyle={{ paddingBottom: 24 }}>
         {/* Arcade HUD Header */}
         <View className="flex-row items-center justify-between gap-2 mb-2.5">
@@ -502,7 +550,7 @@ export default function GamePlayScreen() {
             borderColor: '#925b28',
             borderWidth: 8,
             borderRadius: 24,
-            padding: 18,
+            padding: 16,
             marginBottom: 16,
             shadowColor: '#000',
             shadowOpacity: 0.45,
@@ -510,11 +558,16 @@ export default function GamePlayScreen() {
             elevation: 8,
           }}
         >
-          <View className="flex-row items-center justify-between mb-2.5">
-            <View className="bg-black/25 px-3 py-1 rounded-full">
+          <View className="flex-row items-center justify-between mb-3">
+            <View className="bg-black/30 px-3 py-1 rounded-full">
               <Text
-                style={{ fontFamily: CHALK_FONT, color: '#fde68a' }}
-                className="text-xs font-bold tracking-wider"
+                style={{
+                  fontFamily: CHALK_FONT,
+                  fontWeight: CHALK_WEIGHT,
+                  fontSize: 13,
+                  color: '#fde68a',
+                }}
+                className="tracking-wider"
               >
                 ✏️ {t('standard', { num: standard })} • L{level}
               </Text>
@@ -527,35 +580,89 @@ export default function GamePlayScreen() {
               }}
               className="flex-row items-center bg-white/15 border border-white/25 px-3 py-1.5 rounded-full active:opacity-80"
             >
-              <Volume2 size={14} color="#fef9c3" />
+              <Volume2 size={15} color="#fef9c3" />
               <Text
-                style={{ fontFamily: CHALK_FONT, color: '#fef9c3' }}
-                className="text-xs font-bold ml-1.5"
+                style={{
+                  fontFamily: CHALK_FONT,
+                  fontWeight: CHALK_WEIGHT,
+                  fontSize: 13,
+                  color: '#fef9c3',
+                }}
+                className="ml-1.5"
               >
                 {t('tapToListen')}
               </Text>
             </Pressable>
           </View>
 
-          <Text
-            style={{ fontFamily: CHALK_FONT, color: '#e2e8f0' }}
-            className="text-base text-center mb-2"
-          >
-            {currentQuestion.prompt[lang]}
-          </Text>
+          {/* Left Cartoon Mascot Face + Right Big Handwritten Chalk Question & Numbers */}
+          <View className="flex-row items-center gap-2.5">
+            <View className="bg-black/20 border border-white/15 rounded-2xl px-1 py-1.5 items-center justify-center shrink-0">
+              <CartoonBoardFace mood={faceMood} caption={faceCaption} />
+            </View>
 
-          <Text
-            style={{
-              fontFamily: CHALK_FONT,
-              color: '#fefce8',
-              textShadowColor: 'rgba(255,255,255,0.28)',
-              textShadowOffset: { width: 1, height: 1 },
-              textShadowRadius: 3,
-            }}
-            className="text-4xl font-bold text-center tracking-widest py-2"
-          >
-            {currentQuestion.expression}
-          </Text>
+            <View className="flex-1 min-w-0 justify-center items-center px-1">
+              <Text
+                style={{
+                  width: '100%',
+                  fontFamily: CHALK_FONT,
+                  fontWeight: CHALK_WEIGHT,
+                  fontSize: 20,
+                  lineHeight: 27,
+                  color: '#fef08a',
+                  textShadowColor: 'rgba(254, 240, 138, 0.5)',
+                  textShadowOffset: { width: 0.8, height: 0.8 },
+                  textShadowRadius: 1.5,
+                }}
+                className="text-center mb-1.5"
+              >
+                {currentQuestion.prompt[lang]}
+              </Text>
+
+              {(() => {
+                const expr = currentQuestion.expression.trim();
+                const exprLen = expr.length;
+                const exprFontSize =
+                  exprLen <= 6 ? 40 : exprLen <= 10 ? 32 : exprLen <= 15 ? 26 : 22;
+                const exprLineHeight = exprFontSize + 8;
+                return (
+                  <View style={{ width: '100%', transform: [{ rotate: '-1deg' }] }}>
+                    <Text
+                      numberOfLines={exprLen <= 15 ? 1 : 2}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.55}
+                      style={{
+                        width: '100%',
+                        fontFamily: CHALK_FONT,
+                        fontWeight: CHALK_WEIGHT,
+                        fontSize: exprFontSize,
+                        lineHeight: exprLineHeight,
+                        color: '#fefce8',
+                        textShadowColor: 'rgba(255, 255, 255, 0.55)',
+                        textShadowOffset: { width: 1, height: 1 },
+                        textShadowRadius: 2,
+                      }}
+                      className="text-center py-1"
+                    >
+                      {expr}
+                    </Text>
+                    {/* Hand-drawn chalk underline */}
+                    <View className="items-center -mt-1">
+                      <Svg width={130} height={10} viewBox="0 0 130 10">
+                        <Path
+                          d="M4 6 Q 38 2, 68 5 T 126 4"
+                          stroke="rgba(254, 249, 195, 0.65)"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          fill="none"
+                        />
+                      </Svg>
+                    </View>
+                  </View>
+                );
+              })()}
+            </View>
+          </View>
 
           {/* Chalk Tray with Colored Chalk Sticks */}
           <View className="mt-3 pt-2 border-t border-white/15 flex-row justify-end items-center gap-2">
@@ -608,8 +715,20 @@ export default function GamePlayScreen() {
                 </View>
 
                 <Text
-                  style={{ fontFamily: CHALK_FONT }}
-                  className="text-white text-2xl font-extrabold text-center py-1"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.6}
+                  style={{
+                    width: '100%',
+                    fontFamily: CHALK_FONT,
+                    fontWeight: CHALK_WEIGHT,
+                    fontSize: String(opt).length > 5 ? 26 : 32,
+                    lineHeight: 38,
+                    textShadowColor: 'rgba(255, 255, 255, 0.45)',
+                    textShadowOffset: { width: 0.8, height: 0.8 },
+                    textShadowRadius: 1.5,
+                  }}
+                  className="text-white text-center py-1"
                 >
                   {String(opt)}
                 </Text>
@@ -618,27 +737,32 @@ export default function GamePlayScreen() {
           })}
         </View>
 
-        {/* Feedback Banner */}
+        {/* Inline Toast Feedback Banner */}
         {answerState !== 'IDLE' && (
           <View
-            className={`p-4 rounded-3xl border-2 ${
+            className={`px-4 py-3 rounded-2xl border-2 flex-row items-center ${
               answerState === 'CORRECT'
-                ? 'bg-emerald-950/90 border-emerald-400'
+                ? 'bg-emerald-950/95 border-emerald-400'
                 : answerState === 'NOT_GIVEN'
-                  ? 'bg-amber-950/90 border-amber-400'
-                  : 'bg-rose-950/90 border-rose-400'
+                  ? 'bg-amber-950/95 border-amber-400'
+                  : 'bg-rose-950/95 border-rose-400'
             }`}
           >
-            <Text className="text-white font-black text-sm">
-              {answerState === 'CORRECT'
-                ? `🎉 ${t('correctFeedback', { marks: timerEnabled ? 12 : 10 })}`
-                : answerState === 'NOT_GIVEN'
-                  ? `⏰ ${t('timeUpFeedback')}`
-                  : `💪 ${t('wrongFeedback', { answer: String(currentQuestion.correctAnswer) })}`}
+            <Text className="text-2xl mr-3">
+              {answerState === 'CORRECT' ? '😊' : answerState === 'NOT_GIVEN' ? '⏰' : '😢'}
             </Text>
-            <Text className="text-slate-200 text-xs mt-1 leading-4">
-              {currentQuestion.explanation[lang]}
-            </Text>
+            <View className="flex-1">
+              <Text className="text-white font-black text-sm">
+                {answerState === 'CORRECT'
+                  ? `🎉 ${t('correctFeedback', { marks: timerEnabled ? 12 : 10 })}`
+                  : answerState === 'NOT_GIVEN'
+                    ? `⏰ ${t('timeUpFeedback')}`
+                    : `💪 ${t('wrongFeedback', { answer: String(currentQuestion.correctAnswer) })}`}
+              </Text>
+              <Text className="text-slate-200 text-xs mt-0.5 leading-4">
+                {currentQuestion.explanation[lang]}
+              </Text>
+            </View>
           </View>
         )}
       </ScrollView>
@@ -650,8 +774,10 @@ export default function GamePlayScreen() {
         currentQuestion={index + 1}
         totalQuestions={totalQuestions}
         marksEarned={marksEarned}
+        confirmIcon="back"
+        confirmText={t('goBackGames')}
         onResume={() => setExitModalOpen(false)}
-        onGoHome={handleGoHomeConfirmed}
+        onGoHome={handleExitToPreviousScreen}
       />
     </SafeAreaView>
   );

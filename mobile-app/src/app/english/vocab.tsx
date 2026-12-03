@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import {
   CheckCircle2,
@@ -93,7 +94,8 @@ export default function DailyVocabularyScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
+    <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950">
+      <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
       {/* Daily Target Progress & Streak Header */}
       <View className="bg-fuchsia-950 border border-fuchsia-500 rounded-3xl p-4 mb-4 flex-row items-center justify-between">
         <View>
@@ -299,6 +301,7 @@ export default function DailyVocabularyScreen() {
       )}
         </>
       )}
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }

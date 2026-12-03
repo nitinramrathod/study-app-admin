@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SplashIntro } from '../components/SplashIntro';
 import { useAppStore } from '../store/useAppStore';
 
@@ -65,15 +66,15 @@ export default function RootLayout() {
 
   if (!isReady || !splashDone) {
     return (
-      <>
+      <SafeAreaProvider>
         <StatusBar style="light" />
         <SplashIntro onFinish={() => setSplashDone(true)} />
-      </>
+      </SafeAreaProvider>
     );
   }
 
   return (
-    <>
+    <SafeAreaProvider>
       <StatusBar style="light" />
       <Stack
         screenOptions={{
@@ -99,6 +100,6 @@ export default function RootLayout() {
         <Stack.Screen name="english/games/play" options={{ title: 'English Arena', headerBackVisible: false }} />
         <Stack.Screen name="history" options={{ title: 'Progress & History' }} />
       </Stack>
-    </>
+    </SafeAreaProvider>
   );
 }

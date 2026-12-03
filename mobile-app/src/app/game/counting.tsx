@@ -659,7 +659,10 @@ export default function CountingFruitsScreen() {
     const accuracy = Math.round((correctCount / TOTAL_QUESTIONS) * 100);
     const stars = accuracy >= 80 ? '⭐⭐⭐' : accuracy >= 50 ? '⭐⭐' : '⭐';
     return (
-      <SafeAreaView className="flex-1 bg-slate-950 px-5 justify-center">
+      <SafeAreaView
+        edges={['bottom', 'left', 'right']}
+        className="flex-1 bg-slate-950 px-5 justify-center"
+      >
         <View className="bg-slate-900 border-4 border-amber-400 rounded-3xl p-6 items-center shadow-2xl">
           <View className="bg-amber-400/20 border-2 border-amber-300/60 p-4 rounded-3xl">
             <Trophy size={54} color="#fbbf24" />
@@ -718,7 +721,7 @@ export default function CountingFruitsScreen() {
   const remainingInBasket = FRUIT_SLOTS.length - placedCount;
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-950">
+    <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950">
       <ScrollView
         className="flex-1 px-4 pt-2"
         contentContainerStyle={{ paddingBottom: 28 }}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, PlayCircle, Sparkles, Square, Volume2 } from 'lucide-react-native';
@@ -50,7 +51,10 @@ export default function LessonDetailScreen() {
 
   if (!lesson) {
     return (
-      <View className="flex-1 bg-slate-950 items-center justify-center px-6">
+      <SafeAreaView
+        edges={['bottom', 'left', 'right']}
+        className="flex-1 bg-slate-950 items-center justify-center px-6"
+      >
         <Text className="text-white text-lg font-extrabold mb-2">Lesson unavailable</Text>
         <Text className="text-slate-400 text-xs text-center mb-5">
           Please sync lessons from the home menu or go back to the Study Room.
@@ -61,7 +65,7 @@ export default function LessonDetailScreen() {
         >
           <Text className="text-white font-bold text-sm">{t('backHome')}</Text>
         </Pressable>
-      </View>
+      </SafeAreaView>
     );
   }
 
@@ -100,7 +104,8 @@ export default function LessonDetailScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
+    <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950">
+      <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
       <Text className="text-white text-2xl font-extrabold mb-2">{lesson.title[lang]}</Text>
       <Text className="text-slate-400 text-sm mb-4 leading-5">{lesson.summary[lang]}</Text>
 
@@ -241,6 +246,7 @@ export default function LessonDetailScreen() {
         )}
         </View>
       )}
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
