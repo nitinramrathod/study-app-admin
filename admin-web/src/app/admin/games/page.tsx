@@ -62,12 +62,12 @@ export default function AdminGamesPage() {
 
   return (
     <AdminShell
-      title="English Mini-Game Question Bank"
+      title="English Game Question Bank"
       subtitle="Manage questions for Missing Word, Spelling Master, Meaning Match, and Guess the Picture"
     >
       <div className="bg-emerald-950/40 border border-emerald-500/40 rounded-2xl p-4 mb-5 text-xs text-slate-300">
         <strong className="text-emerald-300">Where this appears in Mobile App:</strong>{' '}
-        English → <strong>English Mini-Games</strong>. Synced questions for the selected Standard,
+        English → <strong>English Games</strong>. Synced questions for the selected Standard,
         Level, and Game Type are mixed in first during gameplay.
       </div>
 

@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 interface SplashIntroProps {
   onFinish: () => void;
 }
 
-const FLOATING_SYMBOLS = ['+', '−', '×', '÷', '√'];
+const FLOATING_SYMBOLS = ['+', 'A', '×', 'Z', '√'];
 
 export function SplashIntro({ onFinish }: SplashIntroProps) {
   const logoScale = useRef(new Animated.Value(0.6)).current;
@@ -48,7 +49,10 @@ export function SplashIntro({ onFinish }: SplashIntroProps) {
   const translateY = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] });
 
   return (
-    <View className="flex-1 bg-sky-950 items-center justify-center px-6">
+    <SafeAreaView
+      edges={['top', 'bottom', 'left', 'right']}
+      className="flex-1 bg-sky-950 items-center justify-center px-6"
+    >
       {/* Floating Math Symbols */}
       <View className="flex-row gap-5 mb-6">
         {FLOATING_SYMBOLS.map((sym, idx) => (
@@ -64,7 +68,7 @@ export function SplashIntro({ onFinish }: SplashIntroProps) {
         ))}
       </View>
 
-      {/* Animated Mascot & Math Guru Title */}
+      {/* Animated Mascot & Math English Expert Title */}
       <Animated.View
         style={{
           opacity: logoOpacity,
@@ -76,11 +80,19 @@ export function SplashIntro({ onFinish }: SplashIntroProps) {
           <Text className="text-6xl">🦉</Text>
         </View>
 
-        <Text className="text-white text-4xl font-black tracking-wider">Math Guru</Text>
+        <View className="bg-amber-400/20 border border-amber-300/60 px-3.5 py-1 rounded-full mb-2.5">
+          <Text className="text-amber-200 text-[11px] font-black uppercase tracking-widest">
+            Protonity Learn
+          </Text>
+        </View>
+
+        <Text className="text-white text-3xl font-black tracking-wide text-center">
+          Math English Expert
+        </Text>
         <Text className="text-amber-300 text-sm font-extrabold mt-2 tracking-wide">
           ✨ Play • Learn • Grow ✨
         </Text>
       </Animated.View>
-    </View>
+    </SafeAreaView>
   );
 }

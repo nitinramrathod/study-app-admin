@@ -189,6 +189,7 @@ export function TracingCanvas({
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (evt) => {
         const pt = toViewBoxPoint(evt.nativeEvent.locationX, evt.nativeEvent.locationY);
         callbacksRef.current.onStrokeStart(pt);
@@ -232,7 +233,7 @@ export function TracingCanvas({
         if (side > 0) setBoxSize(side);
       }}
       style={{ width: '100%', maxWidth: 340, aspectRatio: 1, alignSelf: 'center' }}
-      className="bg-slate-900 border-2 border-indigo-400/60 rounded-3xl overflow-hidden shadow-lg"
+      className="bg-slate-900 border-4 border-indigo-400/80 rounded-3xl overflow-hidden shadow-lg"
       {...panResponder.panHandlers}
     >
       <Svg width="100%" height="100%" viewBox={`0 0 ${VIEWBOX_SIZE} ${VIEWBOX_SIZE}`}>

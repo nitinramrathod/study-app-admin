@@ -1,12 +1,6 @@
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import {
   CheckCircle2,
@@ -16,6 +10,10 @@ import {
   Search,
   Volume2,
 } from 'lucide-react-native';
+import {
+  DictionaryResultSkeleton,
+  VocabCardSkeleton,
+} from '../../components/SkeletonLoaders';
 import { useAppStore } from '../../store/useAppStore';
 import { playClickSound, playCorrectSound, speakText } from '../../utils/soundEffects';
 
@@ -32,6 +30,8 @@ export default function DailyVocabularyScreen() {
   const {
     activeProfile,
     dailyVocabWords,
+    isLoadingEnglishData,
+    isSyncingEnglishData,
     learnedVocabToday,
     soundEffectsEnabled,
     loadEnglishData,
@@ -94,7 +94,8 @@ export default function DailyVocabularyScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
+    <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950">
+      <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
       {/* Daily Target Progress & Streak Header */}
       <View className="bg-fuchsia-950 border border-fuchsia-500 rounded-3xl p-4 mb-4 flex-row items-center justify-between">
         <View>
@@ -136,7 +137,7 @@ export default function DailyVocabularyScreen() {
           </Pressable>
         </View>
 
-        {dictLoading && <ActivityIndicator size="small" color="#38bdf8" className="mt-3" />}
+        {dictLoading && <DictionaryResultSkeleton />}
         {dictError ? <Text className="text-rose-400 text-xs mt-2">{dictError}</Text> : null}
         {dictResult && (
           <View className="mt-3 bg-slate-950 border border-sky-500/40 rounded-2xl p-3.5">
@@ -166,7 +167,19 @@ export default function DailyVocabularyScreen() {
       </View>
 
       {/* Current Word Card + Prev / Next Word Controls */}
-      {currentWord && (
+      {isLoadingEnglishData || (!currentWord && isSyncingEnglishData) ? (
+        <VocabCardSkeleton />
+      ) : (
+        <>
+          {isSyncingEnglishData && (
+            <View className="flex-row items-center bg-slate-900 border border-fuchsia-500/30 rounded-2xl px-3.5 py-2 mb-3">
+              <View className="w-2 h-2 rounded-full bg-fuchsia-400 mr-2" />
+              <Text className="text-fuchsia-200 text-xs font-bold">
+                Checking backend for latest vocabulary words...
+              </Text>
+            </View>
+          )}
+          {currentWord && (
         <View className="bg-slate-900 border-2 border-slate-700 rounded-3xl p-5 mb-4">
           <View className="flex-row items-center justify-between mb-3">
             <Text className="text-slate-400 text-xs font-bold">
@@ -286,6 +299,9 @@ export default function DailyVocabularyScreen() {
           })()}
         </View>
       )}
-    </ScrollView>
+        </>
+      )}
+      </ScrollView>
+    </SafeAreaView>
   );
 }

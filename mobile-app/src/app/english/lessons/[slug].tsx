@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, PlayCircle, Sparkles, Square, Volume2 } from 'lucide-react-native';
 import type { EnglishLessonPayload } from '../../../../shared/contracts';
 import { HtmlContent } from '../../../components/HtmlContent';
+import { LessonDetailSkeleton } from '../../../components/SkeletonLoaders';
 import { extractYouTubeId, formatRichText, YouTubePlayer } from '../../../components/YouTubePlayer';
 import { getEnglishLessonBySlug } from '../../../db/database';
 import { useAppStore } from '../../../store/useAppStore';
@@ -18,6 +20,7 @@ export default function EnglishLessonDetailScreen() {
     useAppStore();
 
   const [lesson, setLesson] = useState<EnglishLessonPayload | null>(null);
+  const [loading, setLoading] = useState(true);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
   const [isReading, setIsReading] = useState(false);
@@ -26,13 +29,46 @@ export default function EnglishLessonDetailScreen() {
   const alreadyCompleted = slug ? completedSlugs.includes(slug) : false;
 
   useEffect(() => {
+    let cancelled = false;
     if (slug) {
-      getEnglishLessonBySlug(slug).then(setLesson);
+      setLoading(true);
+      getEnglishLessonBySlug(slug)
+        .then((res) => {
+          if (!cancelled) setLesson(res);
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    } else {
+      setLoading(false);
     }
-    return () => stopSpeech();
+    return () => {
+      cancelled = true;
+      stopSpeech();
+    };
   }, [slug]);
 
-  if (!lesson) return null;
+  if (loading) return <LessonDetailSkeleton accent="violet" />;
+
+  if (!lesson) {
+    return (
+      <SafeAreaView
+        edges={['bottom', 'left', 'right']}
+        className="flex-1 bg-slate-950 items-center justify-center px-6"
+      >
+        <Text className="text-white text-lg font-extrabold mb-2">Lesson unavailable</Text>
+        <Text className="text-slate-400 text-xs text-center mb-5">
+          Please sync English lessons from the home menu or go back.
+        </Text>
+        <Pressable
+          onPress={() => router.back()}
+          className="bg-violet-600 px-5 py-3 rounded-2xl"
+        >
+          <Text className="text-white font-bold text-sm">{t('backHome')}</Text>
+        </Pressable>
+      </SafeAreaView>
+    );
+  }
 
   const videoId = extractYouTubeId(lesson.youtubeUrl);
   const allAnswered =
@@ -49,7 +85,7 @@ export default function EnglishLessonDetailScreen() {
     const parts = [
       lesson.title[lang],
       lesson.summary[lang],
-      ...lesson.theoryPoints.map((p) => `${p.heading[lang]}. ${p.explanation[lang]}`),
+      ...lesson.theoryPoints.map((p) => `${p.heading[lang]}. ${formatRichText(p.explanation[lang])}`),
       ...lesson.examples.map((ex) => `${ex.en}. ${ex.hi}`),
     ];
     setIsReading(true);
@@ -73,7 +109,8 @@ export default function EnglishLessonDetailScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
+    <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950">
+      <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
       <Text className="text-white text-2xl font-extrabold mb-2">{lesson.title[lang]}</Text>
       <Text className="text-slate-400 text-sm mb-4 leading-5">{lesson.summary[lang]}</Text>
 
@@ -208,6 +245,7 @@ export default function EnglishLessonDetailScreen() {
           </Pressable>
         )}
       </View>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }

@@ -11,6 +11,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Award,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Eraser,
   FolderOpen,
   Music,
@@ -23,7 +25,9 @@ import {
   Undo2,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react-native';
+import { CountingFeedbackPopup } from '../../components/CountingFeedbackPopup';
 import { useAppStore } from '../../store/useAppStore';
 import {
   playTraceCelebration,
@@ -71,7 +75,12 @@ const BRUSH_SIZES = [
   { label: 'L', value: 22 },
 ];
 
-const CONFETTI_EMOJIS = ['🎉', '⭐', '✨', '🌟', '🎊', '💫', '🦄', '🌈'];
+const MODE_TABS: { key: MagicTracingMode; label: string; activeClass: string }[] = [
+  { key: 'ALPHABET', label: '🔤 A–Z', activeClass: 'bg-fuchsia-600 border-fuchsia-300 border-b-fuchsia-900' },
+  { key: 'NUMBERS', label: '🔢 0–9', activeClass: 'bg-sky-500 border-sky-300 border-b-sky-800' },
+  { key: 'SHAPES', label: '⭐ Shapes', activeClass: 'bg-emerald-500 border-emerald-300 border-b-emerald-800' },
+  { key: 'FREE_DRAW', label: '🎨 Draw', activeClass: 'bg-amber-400 border-amber-200 border-b-amber-600' },
+];
 
 export function MagicTracingGame() {
   const { globalLanguage, soundEffectsEnabled, speechEnabled } = useAppStore();
@@ -102,22 +111,32 @@ export function MagicTracingGame() {
   const [isGlitter, setIsGlitter] = useState<boolean>(false);
   const [isEraser, setIsEraser] = useState<boolean>(false);
 
-  // Mascot & celebration state
-  const [mascotMsg, setMascotMsg] = useState<string>('Let’s trace together! Follow the glowing dot!');
-  const [celebrationStars, setCelebrationStars] = useState<0 | 1 | 2 | 3>(0);
+  // Mascot, rewards & popup state
+  const [mascotMsg, setMascotMsg] = useState<string>('Follow the glowing green dot!');
   const [rewardsOpen, setRewardsOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [tracePopup, setTracePopup] = useState<{
+    variant: 'HAPPY' | 'SAD';
+    title: string;
+    subtitle: string;
+    badgeText?: string;
+    stars?: 0 | 1 | 2 | 3;
+  } | null>(null);
 
   const mascotBounce = useRef(new Animated.Value(0)).current;
-  const confettiAnim = useRef(new Animated.Value(0)).current;
   const autoAdvanceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryPopupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const clearAutoAdvance = () => {
+  const clearTimers = useCallback(() => {
     if (autoAdvanceRef.current) {
       clearTimeout(autoAdvanceRef.current);
       autoAdvanceRef.current = null;
     }
-  };
+    if (retryPopupTimerRef.current) {
+      clearTimeout(retryPopupTimerRef.current);
+      retryPopupTimerRef.current = null;
+    }
+  }, []);
 
   // Load persisted progress ("Continue from last completed level")
   useEffect(() => {
@@ -147,10 +166,10 @@ export function MagicTracingGame() {
     loop.start();
     return () => {
       loop.stop();
-      clearAutoAdvance();
+      clearTimers();
       stopTracingVoice();
     };
-  }, [mascotBounce]);
+  }, [clearTimers, mascotBounce]);
 
   const categoryItems: TracingItem[] = useMemo(() => {
     if (mode === 'ALPHABET') return ALPHABET_ITEMS;
@@ -168,6 +187,13 @@ export function MagicTracingGame() {
     );
   }, [categoryItems, mode, selectedId]);
 
+  const liveEval = useMemo(() => {
+    if (!activeItem || strokes.length === 0) {
+      return { completed: false, coveragePct: 0, accuracyPct: 0, starsEarned: 0 as const };
+    }
+    return evaluateTracing(activeItem.strokes, strokes);
+  }, [activeItem, strokes]);
+
   // Speak pronunciation when switching item
   useEffect(() => {
     if (!loaded || !activeItem) return;
@@ -183,11 +209,12 @@ export function MagicTracingGame() {
   }, []);
 
   const switchMode = (nextMode: MagicTracingMode) => {
+    clearTimers();
+    setTracePopup(null);
     playTraceTap(soundEffectsEnabled);
     setMode(nextMode);
     setStrokes([]);
     setRedoStack([]);
-    setCelebrationStars(0);
 
     let nextId = selectedId;
     if (nextMode === 'ALPHABET') nextId = ALPHABET_ITEMS[0].id;
@@ -206,22 +233,79 @@ export function MagicTracingGame() {
   };
 
   const selectItem = (item: TracingItem) => {
-    clearAutoAdvance();
+    clearTimers();
+    setTracePopup(null);
     playTraceTap(soundEffectsEnabled);
     setSelectedId(item.id);
     setStrokes([]);
     setRedoStack([]);
-    setCelebrationStars(0);
     persist({ ...progress, lastMode: mode, lastItemId: item.id });
   };
 
-  const triggerConfetti = () => {
-    confettiAnim.setValue(0);
-    Animated.timing(confettiAnim, {
-      toValue: 1,
-      duration: 1400,
-      useNativeDriver: true,
-    }).start();
+  const triggerSuccessCelebration = (
+    item: TracingItem,
+    starsEarned: 1 | 2 | 3,
+    coveragePct: number
+  ) => {
+    playTraceCelebration(soundEffectsEnabled);
+    const praise = `Awesome! You traced ${item.label} and earned ${starsEarned} stars!`;
+    setMascotMsg(praise);
+    speakTracingVoice(praise, globalLanguage, speechEnabled);
+
+    const prevBest = progress.completedStars[item.id] ?? 0;
+    const bestStars = Math.max(prevBest, starsEarned) as 1 | 2 | 3;
+    const nextCompleted = {
+      ...progress.completedStars,
+      [item.id]: bestStars,
+    };
+    const { totalStars, unlockedStickers } = computeProgressTotals(nextCompleted);
+    persist({
+      ...progress,
+      completedStars: nextCompleted,
+      totalStars,
+      unlockedStickers,
+      lastMode: mode,
+      lastItemId: item.id,
+    });
+
+    setTracePopup({
+      variant: 'HAPPY',
+      title: 'Great Tracing!',
+      subtitle: `You traced ${item.label} (${coveragePct}% match)!`,
+      stars: starsEarned,
+      badgeText: `${starsEarned} / 3 Stars Earned!`,
+    });
+
+    if (autoAdvanceRef.current) clearTimeout(autoAdvanceRef.current);
+    autoAdvanceRef.current = setTimeout(() => {
+      autoAdvanceRef.current = null;
+      setTracePopup(null);
+      const idx = categoryItems.findIndex((i) => i.id === item.id);
+      const nextItem = categoryItems[(idx + 1) % categoryItems.length];
+      if (nextItem) {
+        setSelectedId(nextItem.id);
+        setStrokes([]);
+        setRedoStack([]);
+      }
+    }, 1900);
+  };
+
+  const showRetryPopup = (subtitle: string, badgeText: string) => {
+    playTraceGentleRetry(soundEffectsEnabled);
+    setMascotMsg(subtitle);
+    speakTracingVoice(subtitle, globalLanguage, speechEnabled);
+    setTracePopup({
+      variant: 'SAD',
+      title: 'Almost There!',
+      subtitle,
+      stars: 0,
+      badgeText,
+    });
+    if (retryPopupTimerRef.current) clearTimeout(retryPopupTimerRef.current);
+    retryPopupTimerRef.current = setTimeout(() => {
+      retryPopupTimerRef.current = null;
+      setTracePopup(null);
+    }, 1750);
   };
 
   const handleStrokeStart = (pt: Point) => {
@@ -243,7 +327,7 @@ export function MagicTracingGame() {
       const last = prev.points[prev.points.length - 1];
       const dx = pt.x - last.x;
       const dy = pt.y - last.y;
-      if (dx * dx + dy * dy < 9) return prev; // skip <3px micro-jitter for silky Bezier curves
+      if (dx * dx + dy * dy < 9) return prev;
       return { ...prev, points: [...prev.points, pt] };
     });
   };
@@ -256,41 +340,16 @@ export function MagicTracingGame() {
 
     if (activeItem) {
       const result = evaluateTracing(activeItem.strokes, nextStrokes);
-      if (result.completed && !autoAdvanceRef.current) {
-        playTraceCelebration(soundEffectsEnabled);
-        triggerConfetti();
-        setCelebrationStars(result.starsEarned);
-        const praise = `Awesome! You traced ${activeItem.label} and earned ${result.starsEarned} stars!`;
-        setMascotMsg(praise);
-        speakTracingVoice(praise, globalLanguage, speechEnabled);
-
-        const prevBest = progress.completedStars[activeItem.id] ?? 0;
-        const nextCompleted = {
-          ...progress.completedStars,
-          [activeItem.id]: Math.max(prevBest, result.starsEarned),
-        };
-        const { totalStars, unlockedStickers } = computeProgressTotals(nextCompleted);
-        persist({
-          ...progress,
-          completedStars: nextCompleted,
-          totalStars,
-          unlockedStickers,
-          lastMode: mode,
-          lastItemId: activeItem.id,
-        });
-
-        // Auto-advance to the next letter/number/shape after celebration
-        autoAdvanceRef.current = setTimeout(() => {
-          autoAdvanceRef.current = null;
-          const idx = categoryItems.findIndex((i) => i.id === activeItem.id);
-          const nextItem = categoryItems[(idx + 1) % categoryItems.length];
-          if (nextItem) {
-            setSelectedId(nextItem.id);
-            setStrokes([]);
-            setRedoStack([]);
-            setCelebrationStars(0);
-          }
-        }, 1650);
+      if (result.completed && result.starsEarned !== 0 && !autoAdvanceRef.current) {
+        triggerSuccessCelebration(activeItem, result.starsEarned, result.coveragePct);
+      } else {
+        const totalPoints = nextStrokes.reduce((acc, s) => acc + s.points.length, 0);
+        if (totalPoints >= 14 && result.accuracyPct < 25) {
+          showRetryPopup(
+            'Oops! Stay close to the dotted line!',
+            `Path Match: ${result.coveragePct}%`
+          );
+        }
       }
     }
   };
@@ -299,16 +358,17 @@ export function MagicTracingGame() {
     if (!activeItem) return;
     playTraceTap(soundEffectsEnabled);
     const result = evaluateTracing(activeItem.strokes, strokes);
-    if (result.completed) {
-      playTraceCelebration(soundEffectsEnabled);
-      triggerConfetti();
-      setCelebrationStars(result.starsEarned);
-      setMascotMsg(`Yay! ${activeItem.label} complete! ${result.starsEarned} stars!`);
+    if (result.completed && result.starsEarned !== 0) {
+      if (!autoAdvanceRef.current) {
+        triggerSuccessCelebration(activeItem, result.starsEarned, result.coveragePct);
+      }
     } else {
-      playTraceGentleRetry(soundEffectsEnabled);
-      const retryMsg = 'Almost there! Try tracing along the dotted line.';
-      setMascotMsg(retryMsg);
-      speakTracingVoice(retryMsg, globalLanguage, speechEnabled);
+      showRetryPopup(
+        strokes.length === 0
+          ? `Trace ${activeItem.label} along the dotted line first!`
+          : 'Almost there! Follow the dotted line to finish!',
+        `Progress: ${result.coveragePct}%`
+      );
     }
   };
 
@@ -329,18 +389,18 @@ export function MagicTracingGame() {
   };
 
   const handleClear = () => {
+    clearTimers();
+    setTracePopup(null);
     playTraceTap(soundEffectsEnabled);
     setStrokes([]);
     setRedoStack([]);
-    setCelebrationStars(0);
   };
 
-  const handleNextItem = () => {
+  const handleStepItem = (delta: -1 | 1) => {
     if (!activeItem || categoryItems.length === 0) return;
-    playTraceTap(soundEffectsEnabled);
     const idx = categoryItems.findIndex((i) => i.id === activeItem.id);
-    const nextItem = categoryItems[(idx + 1) % categoryItems.length];
-    selectItem(nextItem);
+    const nextIdx = (idx + delta + categoryItems.length) % categoryItems.length;
+    selectItem(categoryItems[nextIdx]);
   };
 
   const handleSaveDrawing = () => {
@@ -355,44 +415,70 @@ export function MagicTracingGame() {
     const nextDrawings = [entry, ...progress.savedDrawings].slice(0, 12);
     persist({ ...progress, savedDrawings: nextDrawings });
     setMascotMsg('Drawing saved to your Magic Gallery! 🎨');
+    setTracePopup({
+      variant: 'HAPPY',
+      title: 'Masterpiece Saved!',
+      subtitle: 'Your colorful art is now in the Magic Gallery!',
+      stars: 3,
+      badgeText: `🎨 ${nextDrawings.length} Saved`,
+    });
+    if (retryPopupTimerRef.current) clearTimeout(retryPopupTimerRef.current);
+    retryPopupTimerRef.current = setTimeout(() => {
+      retryPopupTimerRef.current = null;
+      setTracePopup(null);
+    }, 1600);
   };
 
+  const activeBestStars = activeItem ? progress.completedStars[activeItem.id] ?? 0 : 0;
+
   return (
-    <SafeAreaView className="flex-1 bg-slate-950">
-      <ScrollView className="flex-1 px-4 pt-2" contentContainerStyle={{ paddingBottom: 32 }}>
-        {/* Top Bar: Stars, Rewards, Music Mute */}
-        <View className="flex-row items-center justify-between mb-3">
+    <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950">
+      <ScrollView
+        className="flex-1 px-4 pt-2"
+        contentContainerStyle={{ paddingBottom: 32 }}
+        scrollEnabled={activeStroke === null}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Top Arcade Header: Star Rewards Pill + Audio & Music Controls */}
+        <View className="flex-row items-center justify-between mb-3 gap-2">
           <Pressable
             onPress={() => {
               playTraceTap(soundEffectsEnabled);
               setRewardsOpen(true);
             }}
-            className="flex-row items-center bg-amber-500/20 border border-amber-400/60 px-3.5 py-1.5 rounded-full"
+            className="flex-row items-center bg-amber-400/20 border-2 border-amber-400 border-b-4 border-b-amber-600 px-3.5 py-2 rounded-2xl active:scale-95"
           >
             <Star size={16} color="#fbbf24" fill="#fbbf24" />
-            <Text className="text-amber-300 font-black text-xs ml-1.5">
-              {progress.totalStars} Stars • Stickers ({progress.unlockedStickers.length})
+            <Text className="text-amber-200 font-black text-xs ml-1.5">
+              {progress.totalStars} ⭐ • {progress.unlockedStickers.length} Stickers
             </Text>
           </Pressable>
 
           <View className="flex-row items-center gap-2">
-            {activeItem && (
+            {activeItem ? (
               <Pressable
+                key="trace-voice-btn"
                 onPress={() => {
                   playTraceTap(soundEffectsEnabled);
                   speakTracingVoice(activeItem.pronunciation, globalLanguage, true);
                 }}
-                className="bg-sky-600/30 border border-sky-400/50 p-2 rounded-full"
+                className="bg-sky-500 border-b-4 border-sky-700 px-3 py-2 rounded-2xl flex-row items-center active:scale-95"
               >
-                <Volume2 size={16} color="#38bdf8" />
+                <Volume2 size={16} color="#ffffff" />
+                <Text className="text-white font-black text-xs ml-1">Hear</Text>
               </Pressable>
-            )}
+            ) : null}
             <Pressable
+              key="trace-music-btn"
               onPress={() => {
                 playTraceTap(soundEffectsEnabled);
                 persist({ ...progress, musicMuted: !progress.musicMuted });
               }}
-              className="bg-slate-800 border border-slate-700 p-2 rounded-full"
+              className={`border-2 border-b-4 p-2 rounded-2xl active:scale-95 ${
+                progress.musicMuted
+                  ? 'bg-slate-800 border-slate-700 border-b-slate-950'
+                  : 'bg-emerald-500/20 border-emerald-400 border-b-emerald-700'
+              }`}
             >
               {progress.musicMuted ? (
                 <VolumeX size={16} color="#94a3b8" />
@@ -403,109 +489,157 @@ export function MagicTracingGame() {
           </View>
         </View>
 
-        {/* 4 Mode Tabs */}
-        <View className="flex-row bg-slate-900 border border-slate-800 rounded-2xl p-1 mb-3 gap-1">
-          {(
-            [
-              { key: 'ALPHABET', label: '🔤 A–Z' },
-              { key: 'NUMBERS', label: '🔢 0–9' },
-              { key: 'SHAPES', label: '⭐ Shapes' },
-              { key: 'FREE_DRAW', label: '🎨 Draw' },
-            ] as { key: MagicTracingMode; label: string }[]
-          ).map((m) => (
-            <Pressable
-              key={m.key}
-              onPress={() => switchMode(m.key)}
-              className={`flex-1 py-2 rounded-xl items-center ${
-                mode === m.key ? 'bg-fuchsia-600' : 'bg-transparent'
-              }`}
-            >
-              <Text className="text-white font-extrabold text-xs">{m.label}</Text>
-            </Pressable>
-          ))}
-        </View>
-
-        {/* Cute Animated Mascot Banner */}
-        <View className="bg-indigo-950/70 border border-indigo-400/40 rounded-2xl px-3.5 py-2.5 mb-3 flex-row items-center">
-          <Animated.Text
-            style={{ transform: [{ translateY: mascotBounce }] }}
-            className="text-3xl mr-3"
-          >
-            🦄
-          </Animated.Text>
-          <View className="flex-1">
-            <Text className="text-white font-bold text-xs leading-4">{mascotMsg}</Text>
-          </View>
-        </View>
-
-        {/* Guided Header Info: Related Object (A-Z) / Counting Objects (0-9) */}
-        {activeItem && (
-          <View className="bg-slate-900 border border-slate-800 rounded-2xl px-4 py-2.5 mb-3 flex-row items-center justify-between">
-            <View className="flex-row items-center gap-3">
-              <Text className="text-3xl font-black text-amber-300">
-                {activeItem.label}
-                {activeItem.subLabel ? ` ${activeItem.subLabel}` : ''}
-              </Text>
-              <View>
-                <Text className="text-white font-extrabold text-sm">
-                  {activeItem.objectEmoji} {activeItem.objectName}
+        {/* 4 Colorful 3D Mode Tabs */}
+        <View className="flex-row gap-1.5 mb-3">
+          {MODE_TABS.map((m) => {
+            const active = mode === m.key;
+            const isLight = active && m.key === 'FREE_DRAW';
+            return (
+              <Pressable
+                key={m.key}
+                onPress={() => switchMode(m.key)}
+                className={`flex-1 py-2.5 px-1 rounded-2xl border-2 border-b-4 items-center ${
+                  active ? m.activeClass : 'bg-slate-900 border-slate-800 border-b-slate-950'
+                }`}
+              >
+                <Text
+                  className={`font-black text-xs ${
+                    isLight ? 'text-slate-950' : active ? 'text-white' : 'text-slate-300'
+                  }`}
+                  numberOfLines={1}
+                >
+                  {m.label}
                 </Text>
-                {activeItem.category === 'NUMBERS' && typeof activeItem.count === 'number' && (
-                  <Text className="text-xs text-amber-300 mt-0.5">
-                    {activeItem.count === 0 ? 'Zero (Empty)' : '⭐'.repeat(activeItem.count)}
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Playful Mascot + Active Tracing Target Spotlight */}
+        {activeItem ? (
+          <View
+            key="trace-target-card"
+            className="bg-indigo-600 border-2 border-indigo-300 border-b-4 border-b-indigo-900 rounded-3xl p-3.5 mb-3"
+          >
+            <View className="flex-row items-center justify-between gap-2 mb-2">
+              <View className="flex-row items-center flex-1">
+                <View className="bg-amber-400 border-2 border-amber-200 rounded-2xl w-14 h-14 items-center justify-center mr-3">
+                  <Text className="text-slate-950 text-3xl font-black">{activeItem.label}</Text>
+                </View>
+
+                <View className="flex-1">
+                  <Text className="text-white font-black text-base" numberOfLines={1}>
+                    {activeItem.objectEmoji} {activeItem.objectName}
+                    {activeItem.subLabel ? ` (${activeItem.subLabel})` : ''}
                   </Text>
-                )}
+                  <View className="flex-row items-center mt-0.5">
+                    <Animated.Text
+                      style={{ transform: [{ translateY: mascotBounce }] }}
+                      className="text-base mr-1.5"
+                    >
+                      🦄
+                    </Animated.Text>
+                    <Text className="text-indigo-100 text-[11px] font-bold flex-1" numberOfLines={1}>
+                      {mascotMsg}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* Best Earned Stars */}
+              <View className="bg-slate-950/40 border border-white/20 px-2.5 py-1.5 rounded-2xl flex-row items-center gap-0.5">
+                {[1, 2, 3].map((s) => (
+                  <Star
+                    key={s}
+                    size={15}
+                    color={activeBestStars >= s ? '#fbbf24' : '#64748b'}
+                    fill={activeBestStars >= s ? '#fbbf24' : 'transparent'}
+                  />
+                ))}
               </View>
             </View>
-            <View className="flex-row items-center">
-              {[1, 2, 3].map((s) => (
-                <Star
-                  key={s}
-                  size={15}
-                  color="#fbbf24"
-                  fill={(progress.completedStars[activeItem.id] ?? 0) >= s ? '#fbbf24' : 'transparent'}
+
+            {/* Live Tracing Progress Bar */}
+            <View className="flex-row items-center gap-2">
+              <View className="flex-1 h-2 bg-slate-950/45 rounded-full overflow-hidden">
+                <View
+                  style={{ width: `${Math.min(100, liveEval.coveragePct)}%` }}
+                  className={`h-full rounded-full ${
+                    liveEval.completed ? 'bg-emerald-400' : 'bg-amber-400'
+                  }`}
                 />
-              ))}
+              </View>
+              <Text className="text-amber-200 text-[10px] font-black">
+                {liveEval.coveragePct}%
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <View
+            key="trace-freedraw-banner"
+            className="bg-amber-500/15 border-2 border-amber-400/60 rounded-3xl px-4 py-3 mb-3 flex-row items-center"
+          >
+            <Animated.Text
+              style={{ transform: [{ translateY: mascotBounce }] }}
+              className="text-3xl mr-3"
+            >
+              🦄
+            </Animated.Text>
+            <View className="flex-1">
+              <Text className="text-amber-200 font-black text-sm">🎨 Magic Free Draw</Text>
+              <Text className="text-slate-200 font-bold text-xs">{mascotMsg}</Text>
             </View>
           </View>
         )}
 
-        {/* Item Selector Strip (for Alphabet, Numbers, Shapes) */}
-        {mode !== 'FREE_DRAW' && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            className="mb-3"
-          >
-            {categoryItems.map((it) => {
-              const selected = activeItem?.id === it.id;
-              const stars = progress.completedStars[it.id] ?? 0;
-              return (
-                <Pressable
-                  key={it.id}
-                  onPress={() => selectItem(it)}
-                  className={`mr-2 px-3.5 py-2 rounded-2xl border items-center ${
-                    selected
-                      ? 'bg-sky-600 border-sky-300'
-                      : stars > 0
-                      ? 'bg-emerald-950/60 border-emerald-500/40'
-                      : 'bg-slate-900 border-slate-800'
-                  }`}
-                >
-                  <Text className="text-white font-black text-sm">{it.label}</Text>
-                  {stars > 0 && (
-                    <Text className="text-[9px] text-amber-300 font-bold">
-                      {'★'.repeat(stars)}
-                    </Text>
-                  )}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        )}
+        {/* Item Selector Strip with Prev/Next */}
+        {mode !== 'FREE_DRAW' ? (
+          <View key="trace-selector-row" className="flex-row items-center gap-1.5 mb-3">
+            <Pressable
+              onPress={() => handleStepItem(-1)}
+              className="bg-slate-800 border-2 border-slate-700 border-b-4 border-b-slate-950 p-2 rounded-2xl active:scale-95"
+            >
+              <ChevronLeft size={18} color="#ffffff" />
+            </Pressable>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-1">
+              {categoryItems.map((it) => {
+                const selected = activeItem?.id === it.id;
+                const stars = progress.completedStars[it.id] ?? 0;
+                return (
+                  <Pressable
+                    key={it.id}
+                    onPress={() => selectItem(it)}
+                    className={`mr-2 px-3.5 py-2 rounded-2xl border-2 border-b-4 items-center ${
+                      selected
+                        ? 'bg-sky-500 border-amber-300 border-b-sky-800'
+                        : stars > 0
+                          ? 'bg-emerald-950/70 border-emerald-500/50 border-b-emerald-900'
+                          : 'bg-slate-900 border-slate-800 border-b-slate-950'
+                    }`}
+                  >
+                    <Text className="text-white font-black text-sm">{it.label}</Text>
+                    {stars > 0 ? (
+                      <Text key={`stars_${it.id}`} className="text-[9px] text-amber-300 font-bold">
+                        {'★'.repeat(stars)}
+                      </Text>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <Pressable
+              onPress={() => handleStepItem(1)}
+              className="bg-slate-800 border-2 border-slate-700 border-b-4 border-b-slate-950 p-2 rounded-2xl active:scale-95"
+            >
+              <ChevronRight size={18} color="#ffffff" />
+            </Pressable>
+          </View>
+        ) : null}
 
         {/* Interactive SVG Canvas */}
-        <View className="relative mb-3">
+        <View className="mb-3">
           <TracingCanvas
             item={activeItem}
             strokes={strokes}
@@ -519,60 +653,33 @@ export function MagicTracingGame() {
             onStrokeMove={handleStrokeMove}
             onStrokeEnd={handleStrokeEnd}
           />
-
-          {/* Confetti Celebration Overlay */}
-          {celebrationStars > 0 && (
-            <Animated.View
-              pointerEvents="none"
-              style={{
-                position: 'absolute',
-                inset: 0,
-                opacity: confettiAnim.interpolate({
-                  inputRange: [0, 0.2, 0.85, 1],
-                  outputRange: [0, 1, 1, 0],
-                }),
-                transform: [
-                  {
-                    translateY: confettiAnim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [20, -40],
-                    }),
-                  },
-                ],
-              }}
-              className="items-center justify-center"
-            >
-              <View className="bg-slate-950/90 border-2 border-amber-400 rounded-3xl px-6 py-4 items-center">
-                <Text className="text-2xl mb-1">{CONFETTI_EMOJIS.slice(0, 5).join(' ')}</Text>
-                <Text className="text-amber-300 font-black text-xl">
-                  {'⭐'.repeat(celebrationStars)} Great Job!
-                </Text>
-              </View>
-            </Animated.View>
-          )}
         </View>
 
         {/* Free Draw Brush Controls */}
-        {mode === 'FREE_DRAW' && (
-          <View className="bg-slate-900 border border-slate-800 rounded-2xl p-3 mb-3 space-y-2.5">
+        {mode === 'FREE_DRAW' ? (
+          <View
+            key="freedraw-controls"
+            className="bg-slate-900 border-2 border-slate-800 rounded-3xl p-3.5 mb-3 gap-3"
+          >
             <View className="flex-row flex-wrap items-center justify-between gap-1.5">
-              {BRUSH_COLORS.map((c) => (
-                <Pressable
-                  key={c}
-                  onPress={() => {
-                    playTraceTap(soundEffectsEnabled);
-                    setBrushColor(c);
-                    setIsRainbow(false);
-                    setIsEraser(false);
-                  }}
-                  style={{ backgroundColor: c }}
-                  className={`w-7 h-7 rounded-full border-2 ${
-                    !isRainbow && !isEraser && brushColor === c
-                      ? 'border-white scale-110'
-                      : 'border-slate-700'
-                  }`}
-                />
-              ))}
+              {BRUSH_COLORS.map((c) => {
+                const picked = !isRainbow && !isEraser && brushColor === c;
+                return (
+                  <Pressable
+                    key={c}
+                    onPress={() => {
+                      playTraceTap(soundEffectsEnabled);
+                      setBrushColor(c);
+                      setIsRainbow(false);
+                      setIsEraser(false);
+                    }}
+                    style={{ backgroundColor: c }}
+                    className={`w-8 h-8 rounded-full border-2 ${
+                      picked ? 'border-white scale-110' : 'border-slate-700'
+                    }`}
+                  />
+                );
+              })}
             </View>
 
             <View className="flex-row flex-wrap items-center justify-between gap-2">
@@ -582,11 +689,13 @@ export function MagicTracingGame() {
                   setIsRainbow((v) => !v);
                   setIsEraser(false);
                 }}
-                className={`px-3 py-1.5 rounded-xl border ${
-                  isRainbow ? 'bg-fuchsia-600 border-fuchsia-300' : 'bg-slate-800 border-slate-700'
+                className={`px-3 py-2 rounded-2xl border-2 border-b-4 ${
+                  isRainbow
+                    ? 'bg-fuchsia-600 border-fuchsia-300 border-b-fuchsia-900'
+                    : 'bg-slate-800 border-slate-700 border-b-slate-950'
                 }`}
               >
-                <Text className="text-white text-xs font-bold">🌈 Rainbow</Text>
+                <Text className="text-white text-xs font-black">🌈 Rainbow</Text>
               </Pressable>
 
               <Pressable
@@ -595,12 +704,14 @@ export function MagicTracingGame() {
                   setIsGlitter((v) => !v);
                   setIsEraser(false);
                 }}
-                className={`px-3 py-1.5 rounded-xl border flex-row items-center ${
-                  isGlitter ? 'bg-amber-500 border-amber-300' : 'bg-slate-800 border-slate-700'
+                className={`px-3 py-2 rounded-2xl border-2 border-b-4 flex-row items-center ${
+                  isGlitter
+                    ? 'bg-amber-500 border-amber-300 border-b-amber-800'
+                    : 'bg-slate-800 border-slate-700 border-b-slate-950'
                 }`}
               >
                 <Sparkles size={13} color="#fff" />
-                <Text className="text-white text-xs font-bold ml-1">Glitter</Text>
+                <Text className="text-white text-xs font-black ml-1">Glitter</Text>
               </Pressable>
 
               <Pressable
@@ -608,12 +719,14 @@ export function MagicTracingGame() {
                   playTraceTap(soundEffectsEnabled);
                   setIsEraser((v) => !v);
                 }}
-                className={`px-3 py-1.5 rounded-xl border flex-row items-center ${
-                  isEraser ? 'bg-rose-600 border-rose-300' : 'bg-slate-800 border-slate-700'
+                className={`px-3 py-2 rounded-2xl border-2 border-b-4 flex-row items-center ${
+                  isEraser
+                    ? 'bg-rose-600 border-rose-300 border-b-rose-900'
+                    : 'bg-slate-800 border-slate-700 border-b-slate-950'
                 }`}
               >
                 <Eraser size={13} color="#fff" />
-                <Text className="text-white text-xs font-bold ml-1">Eraser</Text>
+                <Text className="text-white text-xs font-black ml-1">Eraser</Text>
               </Pressable>
 
               <View className="flex-row gap-1">
@@ -624,10 +737,10 @@ export function MagicTracingGame() {
                       playTraceTap(soundEffectsEnabled);
                       setBrushSize(sz.value);
                     }}
-                    className={`px-2.5 py-1.5 rounded-xl border ${
+                    className={`px-2.5 py-2 rounded-2xl border-2 border-b-4 ${
                       brushSize === sz.value
-                        ? 'bg-sky-600 border-sky-300'
-                        : 'bg-slate-800 border-slate-700'
+                        ? 'bg-sky-500 border-sky-300 border-b-sky-800'
+                        : 'bg-slate-800 border-slate-700 border-b-slate-950'
                     }`}
                   >
                     <Text className="text-white text-xs font-black">{sz.label}</Text>
@@ -636,143 +749,170 @@ export function MagicTracingGame() {
               </View>
             </View>
           </View>
-        )}
+        ) : null}
 
-        {/* Action Toolbar */}
+        {/* 3D Kid-Friendly Action Toolbar */}
         <View className="flex-row flex-wrap items-center justify-between gap-2">
           <Pressable
             onPress={handleUndo}
             disabled={strokes.length === 0}
-            className="bg-slate-800 px-3 py-2.5 rounded-xl flex-row items-center disabled:opacity-40"
+            className="bg-slate-800 border-2 border-slate-700 border-b-4 border-b-slate-950 px-3 py-2.5 rounded-2xl flex-row items-center disabled:opacity-40"
           >
             <Undo2 size={16} color="#e2e8f0" />
-            <Text className="text-slate-200 text-xs font-bold ml-1">Undo</Text>
+            <Text className="text-slate-200 text-xs font-black ml-1">Undo</Text>
           </Pressable>
 
           <Pressable
             onPress={handleRedo}
             disabled={redoStack.length === 0}
-            className="bg-slate-800 px-3 py-2.5 rounded-xl flex-row items-center disabled:opacity-40"
+            className="bg-slate-800 border-2 border-slate-700 border-b-4 border-b-slate-950 px-3 py-2.5 rounded-2xl flex-row items-center disabled:opacity-40"
           >
             <Redo2 size={16} color="#e2e8f0" />
-            <Text className="text-slate-200 text-xs font-bold ml-1">Redo</Text>
+            <Text className="text-slate-200 text-xs font-black ml-1">Redo</Text>
           </Pressable>
 
           <Pressable
             onPress={handleClear}
-            className="bg-slate-800 px-3 py-2.5 rounded-xl flex-row items-center"
+            className="bg-rose-950 border-2 border-rose-500/40 border-b-4 border-b-rose-900 px-3 py-2.5 rounded-2xl flex-row items-center"
           >
             <RotateCcw size={16} color="#fda4af" />
-            <Text className="text-rose-200 text-xs font-bold ml-1">Clear</Text>
+            <Text className="text-rose-200 text-xs font-black ml-1">Clear</Text>
           </Pressable>
 
           {mode === 'FREE_DRAW' ? (
-            <>
+            <View key="freedraw-actions" className="flex-row items-center gap-2">
               <Pressable
                 onPress={handleSaveDrawing}
-                className="bg-emerald-600 px-3.5 py-2.5 rounded-xl flex-row items-center"
+                className="bg-emerald-500 border-b-4 border-emerald-700 px-3.5 py-2.5 rounded-2xl flex-row items-center"
               >
                 <Save size={16} color="#fff" />
-                <Text className="text-white text-xs font-bold ml-1">Save</Text>
+                <Text className="text-white text-xs font-black ml-1">Save</Text>
               </Pressable>
               <Pressable
                 onPress={() => {
                   playTraceTap(soundEffectsEnabled);
                   setGalleryOpen(true);
                 }}
-                className="bg-sky-600 px-3.5 py-2.5 rounded-xl flex-row items-center"
+                className="bg-sky-500 border-b-4 border-sky-700 px-3.5 py-2.5 rounded-2xl flex-row items-center"
               >
                 <FolderOpen size={16} color="#fff" />
-                <Text className="text-white text-xs font-bold ml-1">
+                <Text className="text-white text-xs font-black ml-1">
                   Gallery ({progress.savedDrawings.length})
                 </Text>
               </Pressable>
-            </>
+            </View>
           ) : (
-            <>
+            <View key="trace-actions" className="flex-row items-center gap-2">
               <Pressable
                 onPress={handleCheckManual}
-                className="bg-emerald-600 px-3.5 py-2.5 rounded-xl flex-row items-center"
+                className="bg-emerald-500 border-b-4 border-emerald-700 px-3.5 py-2.5 rounded-2xl flex-row items-center"
               >
                 <CheckCircle2 size={16} color="#fff" />
-                <Text className="text-white text-xs font-bold ml-1">Check</Text>
+                <Text className="text-white text-xs font-black ml-1">Check</Text>
               </Pressable>
               <Pressable
-                onPress={handleNextItem}
-                className="bg-sky-600 px-4 py-2.5 rounded-xl"
+                onPress={() => handleStepItem(1)}
+                className="bg-sky-500 border-b-4 border-sky-700 px-4 py-2.5 rounded-2xl"
               >
                 <Text className="text-white text-xs font-black">Next →</Text>
               </Pressable>
-            </>
+            </View>
           )}
         </View>
       </ScrollView>
 
+      {/* Right / Wrong Popup with Star Rating */}
+      <CountingFeedbackPopup
+        visible={tracePopup !== null}
+        variant={tracePopup?.variant ?? 'HAPPY'}
+        title={tracePopup?.title ?? ''}
+        subtitle={tracePopup?.subtitle ?? ''}
+        stars={tracePopup?.stars}
+        badgeText={tracePopup?.badgeText}
+        onDismiss={() => setTracePopup(null)}
+      />
+
       {/* Rewards & Stickers Modal */}
-      <Modal visible={rewardsOpen} animationType="slide" transparent>
-        <View className="flex-1 justify-end bg-black/75">
-          <View className="bg-slate-900 border-t-2 border-amber-400 rounded-t-3xl p-5 max-h-[80%]">
-            <View className="flex-row items-center justify-between mb-4">
+      <Modal
+        visible={rewardsOpen}
+        animationType="fade"
+        transparent
+        statusBarTranslucent
+        onRequestClose={() => setRewardsOpen(false)}
+      >
+        <View className="flex-1 justify-center items-center px-4 bg-black/80">
+          <Pressable className="absolute inset-0" onPress={() => setRewardsOpen(false)} />
+          <View className="w-full max-w-md bg-slate-900 border-4 border-amber-400 rounded-3xl overflow-hidden max-h-[80%]">
+            <View className="bg-indigo-600 px-5 py-4 flex-row items-center justify-between">
               <View className="flex-row items-center gap-2">
                 <Award size={22} color="#fbbf24" />
                 <Text className="text-white text-lg font-black">Stickers &amp; Badges</Text>
               </View>
               <Pressable
                 onPress={() => setRewardsOpen(false)}
-                className="bg-slate-800 px-3 py-1 rounded-full"
+                className="bg-rose-500 border-b-2 border-rose-700 p-2 rounded-2xl"
               >
-                <Text className="text-slate-300 font-bold text-xs">✕</Text>
+                <X size={16} color="#ffffff" strokeWidth={3} />
               </Pressable>
             </View>
 
-            <Text className="text-amber-300 font-bold text-xs mb-3">
-              Total Earned: {progress.totalStars} ⭐ • Completed Items:{' '}
-              {Object.keys(progress.completedStars).length} / {ALL_TRACING_ITEMS.length}
-            </Text>
+            <View className="p-5">
+              <Text className="text-amber-300 font-black text-xs mb-3">
+                Total Earned: {progress.totalStars} ⭐ • Completed:{' '}
+                {Object.keys(progress.completedStars).length} / {ALL_TRACING_ITEMS.length}
+              </Text>
 
-            <ScrollView>
-              <View className="flex-row flex-wrap justify-between">
-                {STICKER_REWARDS.map((st) => {
-                  const unlocked = progress.unlockedStickers.includes(st.id);
-                  return (
-                    <View
-                      key={st.id}
-                      style={{ width: '48%' }}
-                      className={`mb-3 p-3.5 rounded-2xl border items-center ${
-                        unlocked
-                          ? 'bg-indigo-950/70 border-amber-400/60'
-                          : 'bg-slate-950 border-slate-800 opacity-50'
-                      }`}
-                    >
-                      <Text className="text-4xl mb-1">{unlocked ? st.emoji : '🔒'}</Text>
-                      <Text className="text-white font-extrabold text-xs">{st.name}</Text>
-                      <Text className="text-amber-300 text-[10px] mt-0.5">
-                        {unlocked ? 'Unlocked!' : `Need ${st.starsRequired} ⭐`}
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
-            </ScrollView>
+              <ScrollView showsVerticalScrollIndicator={false}>
+                <View className="flex-row flex-wrap justify-between">
+                  {STICKER_REWARDS.map((st) => {
+                    const unlocked = progress.unlockedStickers.includes(st.id);
+                    return (
+                      <View
+                        key={st.id}
+                        style={{ width: '48.5%' }}
+                        className={`mb-3 p-3.5 rounded-2xl border-2 items-center ${
+                          unlocked
+                            ? 'bg-indigo-950/70 border-amber-400/70'
+                            : 'bg-slate-950 border-slate-800 opacity-50'
+                        }`}
+                      >
+                        <Text className="text-4xl mb-1">{unlocked ? st.emoji : '🔒'}</Text>
+                        <Text className="text-white font-black text-xs">{st.name}</Text>
+                        <Text className="text-amber-300 text-[10px] font-bold mt-0.5">
+                          {unlocked ? 'Unlocked!' : `Need ${st.starsRequired} ⭐`}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+            </View>
           </View>
         </View>
       </Modal>
 
       {/* Saved Drawings Gallery Modal */}
-      <Modal visible={galleryOpen} animationType="slide" transparent>
-        <View className="flex-1 justify-end bg-black/75">
-          <View className="bg-slate-900 border-t-2 border-sky-400 rounded-t-3xl p-5 max-h-[80%]">
-            <View className="flex-row items-center justify-between mb-4">
-              <Text className="text-white text-lg font-black">Saved Magic Drawings</Text>
+      <Modal
+        visible={galleryOpen}
+        animationType="fade"
+        transparent
+        statusBarTranslucent
+        onRequestClose={() => setGalleryOpen(false)}
+      >
+        <View className="flex-1 justify-center items-center px-4 bg-black/80">
+          <Pressable className="absolute inset-0" onPress={() => setGalleryOpen(false)} />
+          <View className="w-full max-w-md bg-slate-900 border-4 border-sky-400 rounded-3xl overflow-hidden max-h-[80%]">
+            <View className="bg-sky-600 px-5 py-4 flex-row items-center justify-between">
+              <Text className="text-white text-lg font-black">🎨 Saved Magic Drawings</Text>
               <Pressable
                 onPress={() => setGalleryOpen(false)}
-                className="bg-slate-800 px-3 py-1 rounded-full"
+                className="bg-rose-500 border-b-2 border-rose-700 p-2 rounded-2xl"
               >
-                <Text className="text-slate-300 font-bold text-xs">✕</Text>
+                <X size={16} color="#ffffff" strokeWidth={3} />
               </Pressable>
             </View>
 
-            <ScrollView>
+            <ScrollView className="p-5" showsVerticalScrollIndicator={false}>
               {progress.savedDrawings.length === 0 ? (
                 <Text className="text-slate-400 text-xs text-center py-6">
                   No saved drawings yet. Draw something and tap Save!
@@ -781,7 +921,7 @@ export function MagicTracingGame() {
                 progress.savedDrawings.map((d) => (
                   <View
                     key={d.id}
-                    className="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 mb-2.5 flex-row items-center justify-between"
+                    className="bg-slate-950 border-2 border-slate-800 rounded-2xl p-3.5 mb-2.5 flex-row items-center justify-between"
                   >
                     <Pressable
                       onPress={() => {
@@ -801,7 +941,7 @@ export function MagicTracingGame() {
                         const next = progress.savedDrawings.filter((x) => x.id !== d.id);
                         persist({ ...progress, savedDrawings: next });
                       }}
-                      className="p-2 bg-rose-950 rounded-xl"
+                      className="p-2 bg-rose-950 border border-rose-500/40 rounded-xl"
                     >
                       <Trash2 size={14} color="#fda4af" />
                     </Pressable>

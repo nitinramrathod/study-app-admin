@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { htmlToPlainText } from '../utils/htmlParser';
 
 export function extractYouTubeId(url?: string): string | null {
   if (!url) return null;
@@ -11,19 +12,7 @@ export function extractYouTubeId(url?: string): string | null {
 }
 
 export function formatRichText(text: string): string {
-  if (!text) return '';
-  return text
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|h1|h2|h3|h4)>/gi, '\n')
-    .replace(/<li[^>]*>/gi, '• ')
-    .replace(/<\/li>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  return htmlToPlainText(text);
 }
 
 const CHROME_MOBILE_UA =

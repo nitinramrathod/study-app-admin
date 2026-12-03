@@ -250,8 +250,25 @@ async function ensureDefaultProfile(db: SQLite.SQLiteDatabase): Promise<void> {
     await db.runAsync(
       `INSERT INTO profiles (id, name, avatar, standard, language, total_marks, study_points, games_played, last_synced_marks, created_at)
        VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, ?)`,
-      [id, 'Aarav', 'owl', 5, 'en', new Date().toISOString()]
+      [id, 'Piuu', 'lion', 3, 'en', new Date().toISOString()]
     );
+    await db.runAsync(
+      `INSERT OR IGNORE INTO app_settings (key, value) VALUES ('active_profile_id', ?)`,
+      [id]
+    );
+  } else if (existing.count === 1) {
+    // Migrate untouched legacy default profile ('Aarav', 'owl', Std 5) to ('Piuu', 'lion', Std 3)
+    const untouched = await db.getFirstAsync<{ id: string }>(
+      `SELECT id FROM profiles
+       WHERE name = 'Aarav' AND avatar = 'owl' AND standard = 5
+         AND total_marks = 0 AND study_points = 0 AND games_played = 0`
+    );
+    if (untouched) {
+      await db.runAsync(
+        `UPDATE profiles SET name = 'Piuu', avatar = 'lion', standard = 3 WHERE id = ?`,
+        [untouched.id]
+      );
+    }
   }
 }
 
@@ -308,6 +325,27 @@ export async function updateProfileDetails(
 export async function deleteProfileDb(profileId: string): Promise<void> {
   const db = await getDatabase();
   await db.runAsync('DELETE FROM profiles WHERE id = ?', [profileId]);
+}
+
+export async function getActiveProfileIdDb(): Promise<string | null> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ value: string }>(
+    "SELECT value FROM app_settings WHERE key = 'active_profile_id'"
+  );
+  return row?.value || null;
+}
+
+export async function setActiveProfileIdDb(profileId: string | null): Promise<void> {
+  const db = await getDatabase();
+  if (!profileId) {
+    await db.runAsync("DELETE FROM app_settings WHERE key = 'active_profile_id'");
+    return;
+  }
+  await db.runAsync(
+    `INSERT INTO app_settings (key, value) VALUES ('active_profile_id', ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    [profileId]
+  );
 }
 
 export async function getGlobalLanguage(): Promise<LanguageCode> {

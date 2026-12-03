@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, PlayCircle, Sparkles, Square, Volume2 } from 'lucide-react-native';
 import type { StudyLessonPayload } from '../../../shared/contracts';
 import { HtmlContent } from '../../components/HtmlContent';
+import { LessonDetailSkeleton } from '../../components/SkeletonLoaders';
 import { extractYouTubeId, formatRichText, YouTubePlayer } from '../../components/YouTubePlayer';
 import { getLessonBySlug } from '../../db/database';
 import { useAppStore } from '../../store/useAppStore';
@@ -17,6 +19,7 @@ export default function LessonDetailScreen() {
   const { globalLanguage, completedSlugs, soundEffectsEnabled, finishStudyLesson } = useAppStore();
 
   const [lesson, setLesson] = useState<StudyLessonPayload | null>(null);
+  const [loading, setLoading] = useState(true);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
   const [isReading, setIsReading] = useState(false);
@@ -25,15 +28,46 @@ export default function LessonDetailScreen() {
   const alreadyCompleted = slug ? completedSlugs.includes(slug) : false;
 
   useEffect(() => {
+    let cancelled = false;
     if (slug) {
-      getLessonBySlug(slug).then(setLesson);
+      setLoading(true);
+      getLessonBySlug(slug)
+        .then((res) => {
+          if (!cancelled) setLesson(res);
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    } else {
+      setLoading(false);
     }
     return () => {
+      cancelled = true;
       stopSpeech();
     };
   }, [slug]);
 
-  if (!lesson) return null;
+  if (loading) return <LessonDetailSkeleton accent="sky" />;
+
+  if (!lesson) {
+    return (
+      <SafeAreaView
+        edges={['bottom', 'left', 'right']}
+        className="flex-1 bg-slate-950 items-center justify-center px-6"
+      >
+        <Text className="text-white text-lg font-extrabold mb-2">Lesson unavailable</Text>
+        <Text className="text-slate-400 text-xs text-center mb-5">
+          Please sync lessons from the home menu or go back to the Study Room.
+        </Text>
+        <Pressable
+          onPress={() => router.back()}
+          className="bg-sky-600 px-5 py-3 rounded-2xl"
+        >
+          <Text className="text-white font-bold text-sm">{t('backHome')}</Text>
+        </Pressable>
+      </SafeAreaView>
+    );
+  }
 
   const handleToggleReadLesson = () => {
     playClickSound(soundEffectsEnabled);
@@ -45,7 +79,7 @@ export default function LessonDetailScreen() {
     const parts: string[] = [
       lesson.title[lang],
       lesson.summary[lang],
-      ...lesson.sections.map((s) => `${s.heading[lang]}. ${s.contentMarkdown[lang]}`),
+      ...lesson.sections.map((s) => `${s.heading[lang]}. ${formatRichText(s.contentMarkdown[lang])}`),
       ...lesson.solvedExamples.map(
         (ex) => `${ex.question[lang]}. ${ex.steps[lang].join('. ')}. ${ex.finalAnswer}`
       ),
@@ -70,7 +104,8 @@ export default function LessonDetailScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
+    <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950">
+      <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
       <Text className="text-white text-2xl font-extrabold mb-2">{lesson.title[lang]}</Text>
       <Text className="text-slate-400 text-sm mb-4 leading-5">{lesson.summary[lang]}</Text>
 
@@ -105,7 +140,6 @@ export default function LessonDetailScreen() {
         <View key={idx} className="bg-slate-900 border border-slate-800 rounded-3xl p-5 mb-4">
           <Text className="text-sky-400 text-base font-extrabold mb-2">{sec.heading[lang]}</Text>
           <HtmlContent html={sec.contentMarkdown[lang]} />
-          <Text className="text-slate-200 text-sm leading-6">{sec.contentMarkdown[lang]}</Text>
           {sec.formulaBox && (
             <View className="bg-slate-950 border border-indigo-500/40 rounded-2xl p-3.5 mt-3">
               <Text className="text-indigo-300 font-mono text-sm font-bold text-center">
@@ -212,6 +246,7 @@ export default function LessonDetailScreen() {
         )}
         </View>
       )}
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
