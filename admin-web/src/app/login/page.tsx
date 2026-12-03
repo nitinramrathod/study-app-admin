@@ -7,14 +7,11 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  BookOpen,
-  Calculator,
   Eye,
   EyeOff,
   GraduationCap,
   Loader2,
   Lock,
-  ShieldCheck,
   Sparkles,
   User,
 } from 'lucide-react';
@@ -82,32 +79,14 @@ export default function LoginPage() {
       {/* Main Content sitting directly on the full background */}
       <main className="relative z-10 max-w-6xl w-full mx-auto my-auto py-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
         {/* Left Messaging */}
-        <div className="lg:col-span-7 space-y-6">
-          <h1 className="text-4xl sm:text-5xl font-black tracking-tight leading-[1.1] text-white">
-            Power every lesson, game &amp; young learner.
+        <div className="lg:col-span-7 space-y-4">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-[1.12] text-white max-w-lg">
+            Power every lesson &amp; learner.
           </h1>
 
-          <p className="text-sm sm:text-base text-sky-100/90 leading-relaxed max-w-xl">
-            Publish bilingual English &amp; Hindi Math chapters, grammar lessons, daily vocabulary with 5 real sentences, and interactive English mini-game challenges directly to the mobile app.
+          <p className="text-sm sm:text-base text-sky-100/90 leading-relaxed max-w-md">
+            Manage bilingual Math &amp; English chapters, daily vocabulary, and mini-games synced to the mobile app.
           </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 max-w-xl">
-            <div className="rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md p-3.5">
-              <Calculator className="w-5 h-5 text-amber-300 mb-2" />
-              <div className="text-xs font-extrabold text-white">Math Arena</div>
-              <div className="text-[11px] text-sky-100/80 mt-0.5">7 operations &amp; Study Room</div>
-            </div>
-            <div className="rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md p-3.5">
-              <BookOpen className="w-5 h-5 text-emerald-300 mb-2" />
-              <div className="text-xs font-extrabold text-white">English Arena</div>
-              <div className="text-[11px] text-sky-100/80 mt-0.5">4 mini-games &amp; daily vocab</div>
-            </div>
-            <div className="rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md p-3.5">
-              <ShieldCheck className="w-5 h-5 text-sky-200 mb-2" />
-              <div className="text-xs font-extrabold text-white">RBAC Portal</div>
-              <div className="text-[11px] text-sky-100/80 mt-0.5">Role-scoped live CMS</div>
-            </div>
-          </div>
         </div>
 
         {/* Right Login Card on the full gradient background */}
