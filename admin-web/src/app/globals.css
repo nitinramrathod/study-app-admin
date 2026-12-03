@@ -1,8 +1,27 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+html.light {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  color-scheme: light;
+}
+
+html.dark {
+  --background: #020617;
+  --foreground: #f1f5f9;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -12,15 +31,50 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+@keyframes floatUpFade {
+  0% {
+    transform: translate3d(0, 108vh, 0) scale(0.85) rotate(0deg);
+    opacity: 0;
+  }
+  14% {
+    opacity: var(--glyph-opacity, 0.72);
+  }
+  50% {
+    transform: translate3d(var(--drift-x, 18px), 48vh, 0) scale(1.04) rotate(var(--spin-mid, 8deg));
+    opacity: var(--glyph-opacity, 0.78);
+  }
+  84% {
+    opacity: var(--glyph-opacity, 0.55);
+  }
+  100% {
+    transform: translate3d(calc(var(--drift-x, 18px) * -0.8), -18vh, 0) scale(0.92) rotate(var(--spin-end, -10deg));
+    opacity: 0;
+  }
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.animate-float-up-fade {
+  animation-name: floatUpFade;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.animate-float-slow {
+  animation: floatSlow 5.5s ease-in-out infinite;
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react';
 import { AdminShell } from '@/components/AdminShell';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { DataTable } from '@/components/DataTable';
@@ -65,8 +66,8 @@ export default function AdminGamesPage() {
       title="English Game Question Bank"
       subtitle="Manage questions for Missing Word, Spelling Master, Meaning Match, and Guess the Picture"
     >
-      <div className="bg-emerald-950/40 border border-emerald-500/40 rounded-2xl p-4 mb-5 text-xs text-slate-300">
-        <strong className="text-emerald-300">Where this appears in Mobile App:</strong>{' '}
+      <div className="bg-emerald-50 border border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-500/40 rounded-2xl p-4 mb-5 text-xs text-slate-700 dark:text-slate-300">
+        <strong className="text-emerald-700 dark:text-emerald-300">Where this appears in Mobile App:</strong>{' '}
         English → <strong>English Games</strong>. Synced questions for the selected Standard,
         Level, and Game Type are mixed in first during gameplay.
       </div>
@@ -77,8 +78,8 @@ export default function AdminGamesPage() {
             onClick={() => setFilterStd('all')}
             className={`px-3 py-1.5 rounded-full text-xs font-bold border ${
               filterStd === 'all'
-                ? 'bg-emerald-600 border-emerald-400 text-white'
-                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                ? 'bg-emerald-600 border-emerald-500 dark:border-emerald-400 text-white'
+                : 'bg-white border-slate-300 text-slate-600 hover:text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white'
             }`}
           >
             All Standards
@@ -89,8 +90,8 @@ export default function AdminGamesPage() {
               onClick={() => setFilterStd(String(s))}
               className={`px-3 py-1.5 rounded-full text-xs font-bold border ${
                 filterStd === String(s)
-                  ? 'bg-emerald-600 border-emerald-400 text-white'
-                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                  ? 'bg-emerald-600 border-emerald-500 dark:border-emerald-400 text-white'
+                  : 'bg-white border-slate-300 text-slate-600 hover:text-slate-900 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
               Std {s}
@@ -100,9 +101,10 @@ export default function AdminGamesPage() {
 
         <Link
           href="/admin/games/new"
-          className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl"
+          className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-colors"
         >
-          + Add New Game Question
+          <Plus className="w-3.5 h-3.5" />
+          <span>Add New Game Question</span>
         </Link>
       </div>
 
@@ -121,7 +123,7 @@ export default function AdminGamesPage() {
             label: 'Std / Lvl',
             sortValue: (g) => g.standard * 10 + g.level,
             render: (g) => (
-              <span className="text-xs font-bold bg-emerald-950 text-emerald-300 px-2.5 py-1 rounded-full whitespace-nowrap">
+              <span className="text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:border-transparent dark:bg-emerald-950 dark:text-emerald-300 px-2.5 py-1 rounded-full whitespace-nowrap">
                 Std {g.standard} • L{g.level}
               </span>
             ),
@@ -131,7 +133,7 @@ export default function AdminGamesPage() {
             label: 'Game Type',
             sortValue: (g) => g.gameType,
             render: (g) => (
-              <span className="text-xs font-semibold text-sky-300 whitespace-nowrap">
+              <span className="text-xs font-semibold text-sky-700 dark:text-sky-300 whitespace-nowrap">
                 {g.gameType}
               </span>
             ),
@@ -142,11 +144,11 @@ export default function AdminGamesPage() {
             sortValue: (g) => g.questionText,
             render: (g) => (
               <div>
-                <div className="font-bold text-white text-sm">
+                <div className="font-bold text-slate-900 dark:text-white text-sm">
                   {g.imageEmoji ? `${g.imageEmoji} ` : ''}
                   {g.questionText}
                 </div>
-                <div className="text-xs text-emerald-400">Answer: {g.correctAnswer}</div>
+                <div className="text-xs text-emerald-700 dark:text-emerald-400">Answer: {g.correctAnswer}</div>
               </div>
             ),
           },
@@ -160,8 +162,8 @@ export default function AdminGamesPage() {
                 <span
                   className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
                     pub
-                      ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30'
-                      : 'bg-amber-950 text-amber-400 border border-amber-500/30'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-500/30'
+                      : 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950 dark:text-amber-400 dark:border-amber-500/30'
                   }`}
                 >
                   {pub ? 'Published' : 'Unpublished'}
@@ -179,25 +181,28 @@ export default function AdminGamesPage() {
                 <div className="inline-flex items-center gap-1.5">
                   <button
                     onClick={() => setPendingConfirm({ type: 'PUBLISH', item: g })}
-                    className={`text-xs px-2.5 py-1 rounded-lg font-bold ${
+                    className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
                       pub
-                        ? 'bg-amber-950/70 hover:bg-amber-900 text-amber-300'
-                        : 'bg-emerald-950/70 hover:bg-emerald-900 text-emerald-300'
+                        ? 'bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-950/70 dark:hover:bg-amber-900 dark:text-amber-300'
+                        : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800 dark:bg-emerald-950/70 dark:hover:bg-emerald-900 dark:text-emerald-300'
                     }`}
                   >
-                    {pub ? 'Unpublish' : 'Publish'}
+                    {pub ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                    <span>{pub ? 'Unpublish' : 'Publish'}</span>
                   </button>
                   <Link
                     href={`/admin/games/new?id=${encodeURIComponent(g.id)}`}
-                    className="text-xs bg-sky-900/60 hover:bg-sky-800 text-sky-300 px-2.5 py-1 rounded-lg font-bold"
+                    className="inline-flex items-center gap-1 text-xs bg-sky-100 hover:bg-sky-200 text-sky-800 dark:bg-sky-900/60 dark:hover:bg-sky-800 dark:text-sky-300 px-2.5 py-1 rounded-lg font-bold"
                   >
-                    Edit
+                    <Pencil className="w-3 h-3" />
+                    <span>Edit</span>
                   </Link>
                   <button
                     onClick={() => setPendingConfirm({ type: 'DELETE', item: g })}
-                    className="text-xs bg-rose-950/60 hover:bg-rose-900 text-rose-300 px-2.5 py-1 rounded-lg font-bold"
+                    className="inline-flex items-center gap-1 text-xs bg-rose-100 hover:bg-rose-200 text-rose-800 dark:bg-rose-950/60 dark:hover:bg-rose-900 dark:text-rose-300 px-2.5 py-1 rounded-lg font-bold cursor-pointer"
                   >
-                    Delete
+                    <Trash2 className="w-3 h-3" />
+                    <span>Delete</span>
                   </button>
                 </div>
               );

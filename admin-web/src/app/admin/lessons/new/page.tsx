@@ -11,14 +11,14 @@ const STANDARDS: StandardNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 function createEmptyLesson(): StudyLessonPayload {
   return {
-    slug: 'std5-bonus-lesson-1',
+    slug: '',
     standard: 5,
     chapterNumber: 1,
     title: { en: '', hi: '' },
     summary: { en: '', hi: '' },
     sections: [
       {
-        heading: { en: 'Core Concept', hi: 'मुख्य अवधारणा' },
+        heading: { en: '', hi: '' },
         contentMarkdown: { en: '', hi: '' },
         formulaBox: '',
       },
@@ -44,10 +44,71 @@ function createEmptyLesson(): StudyLessonPayload {
   };
 }
 
-function MathLessonEditorInner() {
+function normalizeLessonForEditor(lesson: StudyLessonPayload): StudyLessonPayload {
+  const empty = createEmptyLesson();
+  return {
+    ...empty,
+    ...lesson,
+    slug: lesson.slug || '',
+    title: {
+      en: lesson.title?.en || '',
+      hi: lesson.title?.hi || '',
+    },
+    summary: {
+      en: lesson.summary?.en || '',
+      hi: lesson.summary?.hi || '',
+    },
+    sections:
+      Array.isArray(lesson.sections) && lesson.sections.length > 0
+        ? lesson.sections.map((s) => ({
+            heading: {
+              en: s.heading?.en || '',
+              hi: s.heading?.hi || '',
+            },
+            contentMarkdown: {
+              en: s.contentMarkdown?.en || '',
+              hi: s.contentMarkdown?.hi || '',
+            },
+            formulaBox: s.formulaBox || '',
+          }))
+        : empty.sections,
+    solvedExamples:
+      Array.isArray(lesson.solvedExamples) && lesson.solvedExamples.length > 0
+        ? lesson.solvedExamples.map((ex) => ({
+            question: {
+              en: ex.question?.en || '',
+              hi: ex.question?.hi || '',
+            },
+            steps: {
+              en: Array.isArray(ex.steps?.en) && ex.steps.en.length > 0 ? ex.steps.en : [''],
+              hi: Array.isArray(ex.steps?.hi) && ex.steps.hi.length > 0 ? ex.steps.hi : [''],
+            },
+            finalAnswer: ex.finalAnswer || '',
+          }))
+        : empty.solvedExamples,
+    quickCheck:
+      Array.isArray(lesson.quickCheck) && lesson.quickCheck.length > 0
+        ? lesson.quickCheck.map((q) => {
+            const opts = Array.isArray(q.options) ? q.options.slice(0, 4) : [];
+            while (opts.length < 4) opts.push('');
+            return {
+              question: {
+                en: q.question?.en || '',
+                hi: q.question?.hi || '',
+              },
+              options: opts,
+              correctIndex: typeof q.correctIndex === 'number' ? q.correctIndex : 0,
+            };
+          })
+        : empty.quickCheck,
+    youtubeUrl: lesson.youtubeUrl || '',
+    isPublished: lesson.isPublished ?? true,
+    version: lesson.version || 1,
+  };
+}
+
+function MathLessonEditorInner({ editSlug }: { editSlug: string | null }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const editSlug = searchParams.get('slug');
 
   const [draft, setDraft] = useState<StudyLessonPayload>(createEmptyLesson);
   const [loading, setLoading] = useState(Boolean(editSlug));
@@ -56,16 +117,27 @@ function MathLessonEditorInner() {
 
   useEffect(() => {
     if (!editSlug) return;
-    setLoading(true);
-    fetch('/api/admin/lessons?standard=all')
+    let cancelled = false;
+    fetch('/api/admin/lessons?standard=all', { cache: 'no-store' })
       .then((r) => r.json())
       .then((data) => {
+        if (cancelled) return;
         if (data.ok && Array.isArray(data.lessons)) {
           const found = data.lessons.find((l: StudyLessonPayload) => l.slug === editSlug);
-          if (found) setDraft(found);
+          if (found) {
+            setDraft(normalizeLessonForEditor(found));
+          } else {
+            setDraft(createEmptyLesson());
+            setErrorMsg(`Lesson "${editSlug}" not found.`);
+          }
         }
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [editSlug]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -97,24 +169,29 @@ function MathLessonEditorInner() {
       <div className="mb-5 flex items-center justify-between">
         <Link
           href="/admin/lessons"
-          className="text-xs font-bold text-slate-300 hover:text-white bg-slate-900 border border-slate-700 px-3.5 py-2 rounded-xl"
+          className="text-xs font-bold text-slate-700 hover:text-slate-900 bg-white border border-slate-300 dark:text-slate-300 dark:hover:text-white dark:bg-slate-900 dark:border-slate-700 px-3.5 py-2 rounded-xl"
         >
           ← Back to Math Lessons List
         </Link>
       </div>
 
       {loading ? (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-sm text-slate-400">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center text-sm text-slate-500 dark:text-slate-400">
           Loading lesson...
         </div>
       ) : (
-        <form onSubmit={handleSave} className="space-y-6 max-w-5xl">
+        <form
+          key={editSlug ? `edit-${editSlug}` : 'new-math-lesson'}
+          autoComplete="off"
+          onSubmit={handleSave}
+          className="space-y-6 w-full"
+        >
           {/* Basic Info Card */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
-            <h3 className="text-base font-extrabold text-white">1. Lesson Metadata</h3>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5 shadow-xs">
+            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">1. Lesson Metadata</h3>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div className="md:col-span-2">
-                <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                   Unique Lesson Slug *
                 </label>
                 <input
@@ -122,11 +199,11 @@ function MathLessonEditorInner() {
                   value={draft.slug}
                   onChange={(e) => setDraft({ ...draft, slug: e.target.value })}
                   placeholder="e.g. std5-fractions-intro"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                   Standard (1–10) *
                 </label>
                 <select
@@ -134,7 +211,7 @@ function MathLessonEditorInner() {
                   onChange={(e) =>
                     setDraft({ ...draft, standard: Number(e.target.value) as StandardNumber })
                   }
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
                 >
                   {STANDARDS.map((s) => (
                     <option key={s} value={s}>
@@ -144,7 +221,7 @@ function MathLessonEditorInner() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                   Chapter # &amp; Study Points
                 </label>
                 <div className="flex gap-2">
@@ -155,7 +232,7 @@ function MathLessonEditorInner() {
                     onChange={(e) =>
                       setDraft({ ...draft, chapterNumber: Number(e.target.value) || 1 })
                     }
-                    className="w-1/2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white"
+                    className="w-1/2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-900 dark:text-white"
                   />
                   <input
                     type="number"
@@ -164,7 +241,7 @@ function MathLessonEditorInner() {
                     onChange={(e) =>
                       setDraft({ ...draft, studyPointsReward: Number(e.target.value) || 10 })
                     }
-                    className="w-1/2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white"
+                    className="w-1/2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-900 dark:text-white"
                   />
                 </div>
               </div>
@@ -172,7 +249,7 @@ function MathLessonEditorInner() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                   Lesson Title (English) *
                 </label>
                 <input
@@ -182,11 +259,11 @@ function MathLessonEditorInner() {
                     setDraft({ ...draft, title: { ...draft.title, en: e.target.value } })
                   }
                   placeholder="e.g. Understanding Fractions"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                   Lesson Title (Hindi) *
                 </label>
                 <input
@@ -196,14 +273,14 @@ function MathLessonEditorInner() {
                     setDraft({ ...draft, title: { ...draft.title, hi: e.target.value } })
                   }
                   placeholder="उदा. भिन्न (Fractions) को समझें"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                   Summary (English)
                 </label>
                 <textarea
@@ -212,11 +289,11 @@ function MathLessonEditorInner() {
                   onChange={(e) =>
                     setDraft({ ...draft, summary: { ...draft.summary, en: e.target.value } })
                   }
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-200 mb-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                   Summary (Hindi)
                 </label>
                 <textarea
@@ -225,28 +302,28 @@ function MathLessonEditorInner() {
                   onChange={(e) =>
                     setDraft({ ...draft, summary: { ...draft.summary, hi: e.target.value } })
                   }
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-200 mb-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                 YouTube Video Lesson URL (Optional)
               </label>
               <input
                 value={draft.youtubeUrl || ''}
                 onChange={(e) => setDraft({ ...draft, youtubeUrl: e.target.value })}
                 placeholder="https://www.youtube.com/watch?v=..."
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
               />
             </div>
           </div>
 
           {/* Rich Text Sections */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5 shadow-xs">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-white">
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
                 2. Detailed Theory Sections (Rich Text)
               </h3>
               <button
@@ -273,10 +350,10 @@ function MathLessonEditorInner() {
             {draft.sections.map((sec, idx) => (
               <div
                 key={idx}
-                className="bg-slate-950/60 border border-slate-800 rounded-2xl p-5 space-y-4"
+                className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-extrabold text-indigo-300">Section #{idx + 1}</span>
+                  <span className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">Section #{idx + 1}</span>
                   {draft.sections.length > 1 && (
                     <button
                       type="button"
@@ -286,7 +363,7 @@ function MathLessonEditorInner() {
                           sections: draft.sections.filter((_, i) => i !== idx),
                         })
                       }
-                      className="text-xs text-rose-400 font-bold"
+                      className="text-xs text-rose-600 dark:text-rose-400 font-bold"
                     >
                       Remove
                     </button>
@@ -301,7 +378,7 @@ function MathLessonEditorInner() {
                       setDraft({ ...draft, sections: next });
                     }}
                     placeholder="Section Heading (English)"
-                    className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                    className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
                   />
                   <input
                     value={sec.heading.hi}
@@ -311,7 +388,7 @@ function MathLessonEditorInner() {
                       setDraft({ ...draft, sections: next });
                     }}
                     placeholder="Section Heading (Hindi)"
-                    className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                    className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
                   />
                 </div>
 
@@ -319,24 +396,32 @@ function MathLessonEditorInner() {
                   label="Detailed Explanation (English)"
                   value={sec.contentMarkdown.en}
                   onChange={(html) => {
-                    const next = [...draft.sections];
-                    next[idx] = {
-                      ...sec,
-                      contentMarkdown: { ...sec.contentMarkdown, en: html },
-                    };
-                    setDraft({ ...draft, sections: next });
+                    setDraft((prev) => {
+                      const next = [...prev.sections];
+                      const current = next[idx];
+                      if (!current) return prev;
+                      next[idx] = {
+                        ...current,
+                        contentMarkdown: { ...current.contentMarkdown, en: html },
+                      };
+                      return { ...prev, sections: next };
+                    });
                   }}
                 />
                 <RichTextEditor
                   label="Detailed Explanation (Hindi)"
                   value={sec.contentMarkdown.hi}
                   onChange={(html) => {
-                    const next = [...draft.sections];
-                    next[idx] = {
-                      ...sec,
-                      contentMarkdown: { ...sec.contentMarkdown, hi: html },
-                    };
-                    setDraft({ ...draft, sections: next });
+                    setDraft((prev) => {
+                      const next = [...prev.sections];
+                      const current = next[idx];
+                      if (!current) return prev;
+                      next[idx] = {
+                        ...current,
+                        contentMarkdown: { ...current.contentMarkdown, hi: html },
+                      };
+                      return { ...prev, sections: next };
+                    });
                   }}
                 />
 
@@ -348,16 +433,16 @@ function MathLessonEditorInner() {
                     setDraft({ ...draft, sections: next });
                   }}
                   placeholder="Formula Highlight Box (Optional, e.g. Area = Length × Width)"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-mono text-amber-300"
+                  className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-mono text-amber-700 dark:text-amber-300"
                 />
               </div>
             ))}
           </div>
 
           {/* 3. Solved Examples */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 shadow-xs">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-white">3. Solved Examples</h3>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">3. Solved Examples</h3>
               <button
                 type="button"
                 onClick={() =>
@@ -378,10 +463,10 @@ function MathLessonEditorInner() {
             {draft.solvedExamples.map((ex, idx) => (
               <div
                 key={idx}
-                className="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-3"
+                className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-amber-300">Example #{idx + 1}</span>
+                  <span className="text-xs font-bold text-amber-700 dark:text-amber-300">Example #{idx + 1}</span>
                   {draft.solvedExamples.length > 1 && (
                     <button
                       type="button"
@@ -391,7 +476,7 @@ function MathLessonEditorInner() {
                           solvedExamples: draft.solvedExamples.filter((_, i) => i !== idx),
                         })
                       }
-                      className="text-xs text-rose-400 font-bold"
+                      className="text-xs text-rose-600 dark:text-rose-400 font-bold"
                     >
                       Remove
                     </button>
@@ -406,7 +491,7 @@ function MathLessonEditorInner() {
                       setDraft({ ...draft, solvedExamples: next });
                     }}
                     placeholder="Question (English)"
-                    className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                    className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
                   />
                   <input
                     value={ex.question.hi}
@@ -416,7 +501,7 @@ function MathLessonEditorInner() {
                       setDraft({ ...draft, solvedExamples: next });
                     }}
                     placeholder="Question (Hindi)"
-                    className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                    className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
                   />
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -432,7 +517,7 @@ function MathLessonEditorInner() {
                       setDraft({ ...draft, solvedExamples: next });
                     }}
                     placeholder="Solution steps in English (one step per line)"
-                    className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white"
+                    className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-white"
                   />
                   <textarea
                     rows={2}
@@ -446,7 +531,7 @@ function MathLessonEditorInner() {
                       setDraft({ ...draft, solvedExamples: next });
                     }}
                     placeholder="Solution steps in Hindi (one step per line)"
-                    className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white"
+                    className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-white"
                   />
                 </div>
                 <input
@@ -457,16 +542,16 @@ function MathLessonEditorInner() {
                     setDraft({ ...draft, solvedExamples: next });
                   }}
                   placeholder="Final Answer (e.g. 24)"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-emerald-300 font-bold"
+                  className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2 text-sm text-emerald-700 dark:text-emerald-300 font-bold"
                 />
               </div>
             ))}
           </div>
 
           {/* 4. Practice Quiz Questions */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 shadow-xs">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-white">4. Practice Quiz Questions</h3>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">4. Practice Quiz Questions</h3>
               <button
                 type="button"
                 onClick={() =>
@@ -487,10 +572,10 @@ function MathLessonEditorInner() {
             {draft.quickCheck.map((q, idx) => (
               <div
                 key={idx}
-                className="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-3"
+                className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-emerald-300">Question #{idx + 1}</span>
+                  <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">Question #{idx + 1}</span>
                   {draft.quickCheck.length > 1 && (
                     <button
                       type="button"
@@ -500,7 +585,7 @@ function MathLessonEditorInner() {
                           quickCheck: draft.quickCheck.filter((_, i) => i !== idx),
                         })
                       }
-                      className="text-xs text-rose-400 font-bold"
+                      className="text-xs text-rose-600 dark:text-rose-400 font-bold"
                     >
                       Remove
                     </button>
@@ -515,7 +600,7 @@ function MathLessonEditorInner() {
                       setDraft({ ...draft, quickCheck: next });
                     }}
                     placeholder="Quiz Question (English)"
-                    className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                    className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
                   />
                   <input
                     value={q.question.hi}
@@ -525,7 +610,7 @@ function MathLessonEditorInner() {
                       setDraft({ ...draft, quickCheck: next });
                     }}
                     placeholder="Quiz Question (Hindi)"
-                    className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                    className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
                   />
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -541,7 +626,7 @@ function MathLessonEditorInner() {
                         setDraft({ ...draft, quickCheck: next });
                       }}
                       placeholder={`Option ${optIdx + 1}`}
-                      className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                      className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
                     />
                   ))}
                 </div>
@@ -552,7 +637,7 @@ function MathLessonEditorInner() {
                     next[idx] = { ...q, correctIndex: Number(e.target.value) };
                     setDraft({ ...draft, quickCheck: next });
                   }}
-                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                  className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
                 >
                   <option value={0}>Correct Answer: Option 1</option>
                   <option value={1}>Correct Answer: Option 2</option>
@@ -564,8 +649,8 @@ function MathLessonEditorInner() {
           </div>
 
           {/* Submit Bar */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex items-center justify-between">
-            <label className="flex items-center gap-2.5 text-sm text-slate-200 font-semibold">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex items-center justify-between shadow-xs">
+            <label className="flex items-center gap-2.5 text-sm text-slate-800 dark:text-slate-200 font-semibold">
               <input
                 type="checkbox"
                 checked={draft.isPublished ?? true}
@@ -576,7 +661,7 @@ function MathLessonEditorInner() {
             <div className="flex items-center gap-3">
               <Link
                 href="/admin/lessons"
-                className="px-4 py-2.5 rounded-xl bg-slate-800 text-xs font-bold text-slate-300"
+                className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-xs font-bold text-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300"
               >
                 Cancel
               </Link>
@@ -591,7 +676,7 @@ function MathLessonEditorInner() {
           </div>
 
           {errorMsg && (
-            <div className="text-xs font-bold text-rose-300 bg-rose-950/60 border border-rose-500/40 rounded-xl p-3">
+            <div className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 dark:text-rose-300 dark:bg-rose-950/60 dark:border-rose-500/40 rounded-xl p-3">
               {errorMsg}
             </div>
           )}
@@ -601,10 +686,16 @@ function MathLessonEditorInner() {
   );
 }
 
+function MathLessonEditorKeyed() {
+  const searchParams = useSearchParams();
+  const editSlug = searchParams.get('slug');
+  return <MathLessonEditorInner key={editSlug ? `edit-${editSlug}` : 'new-math'} editSlug={editSlug} />;
+}
+
 export default function NewMathLessonPage() {
   return (
     <Suspense fallback={<div className="p-8 text-slate-400 text-sm">Loading editor...</div>}>
-      <MathLessonEditorInner />
+      <MathLessonEditorKeyed />
     </Suspense>
   );
 }
