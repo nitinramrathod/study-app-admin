@@ -4,14 +4,18 @@ import type {
   EnglishGameType,
   EnglishLessonPayload,
   LanguageCode,
+  MathGameType,
+  MathLevelConfigPayload,
   OperationType,
   ReminderFrequency,
   ReminderSubject,
   StandardNumber,
+  StarRating,
   StudyLessonPayload,
   SubjectType,
   VocabularyWordPayload,
 } from '../../shared/contracts';
+import { DEFAULT_MATH_LEVEL_CONFIGS } from '../../shared/mathLevelPresets';
 import {
   completeStudyLesson,
   createProfile,
@@ -19,6 +23,7 @@ import {
   getActiveProfileIdDb,
   getAllProfiles,
   getApiBaseUrlDb,
+  getBackgroundMusicEnabledDb,
   getCompletedLessonSlugs,
   getEnglishLessonsForStandard,
   getGlobalLanguage,
@@ -26,6 +31,8 @@ import {
   getLessonsForStandard,
   getLocalDateKey,
   getLocalWeekKey,
+  getMathLevelConfigsDb,
+  getMathLevelProgressForProfile,
   getReminderSettings,
   getVocabularyForStandard,
   markDailyMathSolvedDb,
@@ -33,19 +40,24 @@ import {
   recordActivityHistory,
   recordEnglishGameSession,
   recordGameSession,
+  recordMathLevelAchievement,
   setActiveProfileIdDb,
   setApiBaseUrlDb,
+  setBackgroundMusicEnabledDb,
   setGlobalLanguageDb,
   setReminderSettingsDb,
   updateProfileDailyTarget,
   updateProfileDetails,
   updateProfileStandard,
+  type MathLevelProgressRecord,
   type ProfileRecord,
 } from '../db/database';
 import i18n from '../i18n';
 import { syncReminderNotifications } from '../services/notificationService';
 import {
   syncEnglishDataInBackground,
+  syncMathLevelConfigsInBackground,
+  syncMathLevelProgressInBackground,
   syncScoreDeltaInBackground,
   syncStudyLessonsInBackground,
 } from '../services/syncService';
@@ -104,17 +116,21 @@ interface AppState {
   isSyncingLessons: boolean;
   isLoadingEnglishData: boolean;
   isSyncingEnglishData: boolean;
+  isSyncingMathConfigs: boolean;
   profiles: ProfileRecord[];
   activeProfile: ProfileRecord | null;
   globalLanguage: LanguageCode;
   activeSubject: SubjectType;
   lessons: StudyLessonPayload[];
+  mathLevelConfigs: MathLevelConfigPayload[];
+  mathLevelProgress: MathLevelProgressRecord[];
   englishLessons: EnglishLessonPayload[];
   dailyVocabWords: VocabularyWordPayload[];
   learnedVocabToday: string[];
   completedSlugs: string[];
   cloudRank: { rank: number; totalInStandard: number } | null;
   soundEffectsEnabled: boolean;
+  backgroundMusicEnabled: boolean;
   speechEnabled: boolean;
   reminderFrequency: ReminderFrequency;
   reminderSubject: ReminderSubject;
@@ -134,9 +150,11 @@ interface AppState {
   setGlobalLanguage: (language: LanguageCode) => Promise<void>;
   setDailyWordTarget: (target: number) => Promise<void>;
   setSoundEffectsEnabled: (enabled: boolean) => void;
+  setBackgroundMusicEnabled: (enabled: boolean) => Promise<void>;
   setSpeechEnabled: (enabled: boolean) => void;
   changeStandard: (standard: StandardNumber) => Promise<void>;
   loadLessons: (standard?: StandardNumber) => Promise<void>;
+  loadMathLevelConfigs: () => Promise<void>;
   loadEnglishData: (standard?: StandardNumber) => Promise<void>;
   finishGameRound: (params: {
     operation: OperationType;
@@ -148,6 +166,22 @@ interface AppState {
     notGivenCount: number;
     marksEarned: number;
   }) => Promise<void>;
+  finishMathLevelRound: (params: {
+    gameType: MathGameType;
+    level: number;
+    timerEnabled: boolean;
+    totalQuestions: number;
+    correctCount: number;
+    wrongCount: number;
+    notGivenCount: number;
+    marksEarned: number;
+    passAccuracyPct?: number;
+  }) => Promise<{
+    completed: boolean;
+    starsEarned: 0 | StarRating;
+    bestStars: 0 | StarRating;
+    accuracyPct: number;
+  } | null>;
   finishStudyLesson: (slug: string, points: number, title?: string) => Promise<boolean>;
   finishEnglishLesson: (slug: string, title: string, standard: StandardNumber, points: number) => Promise<boolean>;
   learnVocabWord: (slug: string, word: string, standard: StandardNumber) => Promise<boolean>;
@@ -171,17 +205,21 @@ export const useAppStore = create<AppState>((set, get) => ({
   isSyncingLessons: false,
   isLoadingEnglishData: false,
   isSyncingEnglishData: false,
+  isSyncingMathConfigs: false,
   profiles: [],
   activeProfile: null,
   globalLanguage: 'en',
   activeSubject: 'MATH',
   lessons: [],
+  mathLevelConfigs: DEFAULT_MATH_LEVEL_CONFIGS,
+  mathLevelProgress: [],
   englishLessons: [],
   dailyVocabWords: [],
   learnedVocabToday: [],
   completedSlugs: [],
   cloudRank: null,
   soundEffectsEnabled: true,
+  backgroundMusicEnabled: true,
   speechEnabled: true,
   reminderFrequency: 'DAILY',
   reminderSubject: 'BOTH',
@@ -190,6 +228,10 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setActiveSubject: (subject: SubjectType) => set({ activeSubject: subject }),
   setSoundEffectsEnabled: (enabled: boolean) => set({ soundEffectsEnabled: enabled }),
+  setBackgroundMusicEnabled: async (enabled: boolean) => {
+    set({ backgroundMusicEnabled: enabled });
+    await setBackgroundMusicEnabledDb(enabled);
+  },
   setSpeechEnabled: (enabled: boolean) => set({ speechEnabled: enabled }),
 
   setReminderConfig: async (frequency: ReminderFrequency, subject: ReminderSubject) => {
@@ -223,15 +265,23 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   initialize: async () => {
-    const [profiles, savedActiveId, globalLanguage, reminder, apiBaseUrl] = await Promise.all([
+    const [
+      profiles,
+      savedActiveId,
+      globalLanguage,
+      reminder,
+      apiBaseUrl,
+      backgroundMusicEnabled,
+    ] = await Promise.all([
       getAllProfiles(),
       getActiveProfileIdDb(),
       getGlobalLanguage(),
       getReminderSettings(),
       getApiBaseUrlDb(),
+      getBackgroundMusicEnabledDb(),
     ]);
     await i18n.changeLanguage(globalLanguage);
-    set({ apiBaseUrl });
+    set({ apiBaseUrl, backgroundMusicEnabled });
     const active =
       (savedActiveId ? profiles.find((p) => p.id === savedActiveId) : undefined) ??
       profiles[0] ??
@@ -240,14 +290,23 @@ export const useAppStore = create<AppState>((set, get) => ({
       await setActiveProfileIdDb(active.id);
     }
     if (active) {
-      const [lessons, englishLessons, dailyVocabWords, learnedVocabToday, completedSlugs] =
-        await Promise.all([
-          getLessonsForStandard(active.standard),
-          getEnglishLessonsForStandard(active.standard),
-          getVocabularyForStandard(active.standard, 50),
-          getLearnedVocabSlugsToday(active.id),
-          getCompletedLessonSlugs(active.id),
-        ]);
+      const [
+        lessons,
+        englishLessons,
+        dailyVocabWords,
+        learnedVocabToday,
+        completedSlugs,
+        mathLevelConfigs,
+        mathLevelProgress,
+      ] = await Promise.all([
+        getLessonsForStandard(active.standard),
+        getEnglishLessonsForStandard(active.standard),
+        getVocabularyForStandard(active.standard, 50),
+        getLearnedVocabSlugsToday(active.id),
+        getCompletedLessonSlugs(active.id),
+        getMathLevelConfigsDb(),
+        getMathLevelProgressForProfile(active.id),
+      ]);
       const isDailyMathDone = computeMathDoneForFrequency(active, reminder.frequency);
       set({
         isReady: true,
@@ -255,6 +314,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         activeProfile: active,
         globalLanguage,
         lessons,
+        mathLevelConfigs,
+        mathLevelProgress,
         englishLessons,
         dailyVocabWords,
         learnedVocabToday,
@@ -275,6 +336,10 @@ export const useAppStore = create<AppState>((set, get) => ({
           set({ cloudRank: { rank: res.rank, totalInStandard: res.totalInStandard } });
         }
       });
+      syncMathLevelConfigsInBackground().then((freshConfigs) => {
+        if (freshConfigs) set({ mathLevelConfigs: freshConfigs });
+      });
+      void syncMathLevelProgressInBackground(active);
       syncStudyLessonsInBackground(active.standard).then(async (ok) => {
         if (ok) {
           const updated = await getLessonsForStandard(active.standard);
@@ -303,23 +368,33 @@ export const useAppStore = create<AppState>((set, get) => ({
   syncAllNow: async () => {
     const active = get().activeProfile;
     const std = active?.standard ?? 5;
-    const [mathOk, engOk] = await Promise.all([
+    const [mathOk, engOk, freshConfigs] = await Promise.all([
       syncStudyLessonsInBackground(std),
       syncEnglishDataInBackground(std),
+      syncMathLevelConfigsInBackground(),
     ]);
     if (active) {
-      const rank = await syncScoreDeltaInBackground(active, true);
+      const [rank] = await Promise.all([
+        syncScoreDeltaInBackground(active, true),
+        syncMathLevelProgressInBackground(active),
+      ]);
       if (rank) {
         set({ cloudRank: { rank: rank.rank, totalInStandard: rank.totalInStandard } });
       }
     }
-    const [lessons, englishLessons, dailyVocabWords] = await Promise.all([
+    const [lessons, englishLessons, dailyVocabWords, mathLevelConfigs] = await Promise.all([
       getLessonsForStandard(std),
       getEnglishLessonsForStandard(std),
       getVocabularyForStandard(std, 50),
+      getMathLevelConfigsDb(),
     ]);
-    set({ lessons, englishLessons, dailyVocabWords });
-    return mathOk || engOk;
+    set({
+      lessons,
+      englishLessons,
+      dailyVocabWords,
+      mathLevelConfigs: freshConfigs ?? mathLevelConfigs,
+    });
+    return mathOk || engOk || Boolean(freshConfigs);
   },
 
   switchProfile: async (profileId: string) => {
@@ -327,19 +402,27 @@ export const useAppStore = create<AppState>((set, get) => ({
     const target = profiles.find((p) => p.id === profileId) ?? profiles[0] ?? null;
     if (!target) return;
     await setActiveProfileIdDb(target.id);
-    const [lessons, englishLessons, dailyVocabWords, learnedVocabToday, completedSlugs] =
-      await Promise.all([
-        getLessonsForStandard(target.standard),
-        getEnglishLessonsForStandard(target.standard),
-        getVocabularyForStandard(target.standard, target.daily_word_target || 5),
-        getLearnedVocabSlugsToday(target.id),
-        getCompletedLessonSlugs(target.id),
-      ]);
+    const [
+      lessons,
+      englishLessons,
+      dailyVocabWords,
+      learnedVocabToday,
+      completedSlugs,
+      mathLevelProgress,
+    ] = await Promise.all([
+      getLessonsForStandard(target.standard),
+      getEnglishLessonsForStandard(target.standard),
+      getVocabularyForStandard(target.standard, target.daily_word_target || 5),
+      getLearnedVocabSlugsToday(target.id),
+      getCompletedLessonSlugs(target.id),
+      getMathLevelProgressForProfile(target.id),
+    ]);
     const dailyMathDone = computeMathDoneForFrequency(target, get().reminderFrequency);
     set({
       profiles,
       activeProfile: target,
       lessons,
+      mathLevelProgress,
       englishLessons,
       dailyVocabWords,
       learnedVocabToday,
@@ -378,6 +461,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       dailyVocabWords,
       learnedVocabToday: [],
       completedSlugs,
+      mathLevelProgress: [],
       dailyMathDone: false,
       cloudRank: null,
     });
@@ -566,6 +650,20 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
   },
 
+  loadMathLevelConfigs: async () => {
+    set({ isSyncingMathConfigs: true });
+    try {
+      const cached = await getMathLevelConfigsDb();
+      set({ mathLevelConfigs: cached });
+      const fresh = await syncMathLevelConfigsInBackground();
+      if (fresh) {
+        set({ mathLevelConfigs: fresh });
+      }
+    } finally {
+      set({ isSyncingMathConfigs: false });
+    }
+  },
+
   loadEnglishData: async (standard?: StandardNumber) => {
     const reqId = ++latestEnglishLoadId;
     const active = get().activeProfile;
@@ -633,6 +731,68 @@ export const useAppStore = create<AppState>((set, get) => ({
         set({ cloudRank: { rank: res.rank, totalInStandard: res.totalInStandard } });
       }
     });
+  },
+
+  finishMathLevelRound: async (params) => {
+    const active = get().activeProfile;
+    if (!active) return null;
+
+    await recordGameSession({
+      profileId: active.id,
+      operation: params.gameType,
+      level: params.level,
+      timerEnabled: params.timerEnabled,
+      totalQuestions: params.totalQuestions,
+      correctCount: params.correctCount,
+      wrongCount: params.wrongCount,
+      notGivenCount: params.notGivenCount,
+      marksEarned: params.marksEarned,
+    });
+
+    const savedProgress = await recordMathLevelAchievement({
+      profileId: active.id,
+      gameType: params.gameType,
+      level: params.level,
+      questionsAttempted: params.totalQuestions,
+      correctCount: params.correctCount,
+      wrongCount: params.wrongCount,
+      notGivenCount: params.notGivenCount,
+      marksEarned: params.marksEarned,
+      passAccuracyPct: params.passAccuracyPct,
+    });
+
+    await recordActivityHistory({
+      profileId: active.id,
+      subject: 'MATH',
+      activityType: 'GAME',
+      title: `${params.gameType} · Level ${params.level} (${savedProgress.stars_earned}★)`,
+      standard: active.standard,
+      score: params.marksEarned,
+      accuracyPct: savedProgress.accuracy_pct,
+      notGivenCount: params.notGivenCount,
+      pointsEarned: params.marksEarned,
+    });
+
+    const [profiles, mathLevelProgress] = await Promise.all([
+      getAllProfiles(),
+      getMathLevelProgressForProfile(active.id),
+    ]);
+    const updated = profiles.find((p) => p.id === active.id) ?? active;
+    set({ profiles, activeProfile: updated, mathLevelProgress });
+
+    syncScoreDeltaInBackground(updated, true).then((res) => {
+      if (res) {
+        set({ cloudRank: { rank: res.rank, totalInStandard: res.totalInStandard } });
+      }
+    });
+    void syncMathLevelProgressInBackground(updated);
+
+    return {
+      completed: Boolean(savedProgress.completed),
+      starsEarned: savedProgress.stars_earned,
+      bestStars: savedProgress.best_stars,
+      accuracyPct: savedProgress.accuracy_pct,
+    };
   },
 
   finishStudyLesson: async (slug: string, points: number, title?: string) => {

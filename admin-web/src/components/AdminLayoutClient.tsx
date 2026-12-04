@@ -15,6 +15,7 @@ import {
   LogOut,
   MessageSquareQuote,
   ShieldCheck,
+  SlidersHorizontal,
   Trophy,
   X,
   type LucideIcon,
@@ -33,6 +34,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { key: 'overview', href: '/admin', label: 'Dashboard Overview', Icon: LayoutDashboard, desc: 'Stats & Sync Guide' },
   { key: 'math_lessons', href: '/admin/lessons', label: 'Math Lessons', Icon: Calculator, desc: 'Study Room Chapters' },
+  { key: 'math_levels', href: '/admin/math-levels', label: 'Math Level Configs', Icon: SlidersHorizontal, desc: '100-Level Rules & Generator' },
   { key: 'english_lessons', href: '/admin/english', label: 'English Lessons', Icon: BookOpen, desc: 'Grammar & Quizzes' },
   { key: 'vocabulary', href: '/admin/vocabulary', label: 'Daily Vocabulary', Icon: MessageSquareQuote, desc: 'Words & 5 Examples' },
   { key: 'english_games', href: '/admin/games', label: 'English Games', Icon: Gamepad2, desc: 'Mini-Game Bank' },

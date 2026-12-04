@@ -8,10 +8,15 @@ import * as Notifications from 'expo-notifications';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SplashIntro } from '../components/SplashIntro';
 import { useAppStore } from '../store/useAppStore';
+import {
+  setBackgroundMusicAppActive,
+  setBackgroundMusicEnabledState,
+} from '../utils/backgroundMusic';
 
 export default function RootLayout() {
   const router = useRouter();
   const isReady = useAppStore((s) => s.isReady);
+  const backgroundMusicEnabled = useAppStore((s) => s.backgroundMusicEnabled);
   const initialize = useAppStore((s) => s.initialize);
   const syncAllNow = useAppStore((s) => s.syncAllNow);
   const [splashDone, setSplashDone] = useState(false);
@@ -22,14 +27,25 @@ export default function RootLayout() {
     initialize();
   }, [initialize]);
 
-  // Auto-sync whenever the app comes back to foreground / refreshes
+  // Sync background music enabled preference once SQLite settings load
   useEffect(() => {
+    if (!isReady) return;
+    setBackgroundMusicEnabledState(backgroundMusicEnabled);
+  }, [backgroundMusicEnabled, isReady]);
+
+  // Auto-sync and pause/resume background music on foreground/background transitions
+  useEffect(() => {
+    setBackgroundMusicAppActive(AppState.currentState === 'active');
     const sub = AppState.addEventListener('change', (nextState) => {
+      setBackgroundMusicAppActive(nextState === 'active');
       if (nextState === 'active' && useAppStore.getState().isReady) {
         void syncAllNow();
       }
     });
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      setBackgroundMusicAppActive(false);
+    };
   }, [syncAllNow]);
 
   // Capture notification taps both when app is running and on cold start (app killed)
@@ -85,7 +101,8 @@ export default function RootLayout() {
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="game/setup" options={{ title: 'Game Setup' }} />
+        <Stack.Screen name="game/setup" options={{ title: 'Math Game Arena' }} />
+        <Stack.Screen name="game/levels" options={{ title: 'Select Level (1–100)' }} />
         <Stack.Screen name="game/play" options={{ title: 'Math Arena', headerBackVisible: false }} />
         <Stack.Screen name="game/counting" options={{ title: 'Fruit Counting' }} />
         <Stack.Screen name="game/numbers" options={{ title: '1-2-3 Numbers Audio' }} />

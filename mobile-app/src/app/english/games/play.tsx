@@ -115,11 +115,11 @@ export default function EnglishGamePlayScreen() {
   } = useAppStore();
 
   const gameType = (params.gameType as EnglishGameType) || 'MISSING_WORD';
-  const level = (Number(params.level) || 1) as EnglishGameLevel;
+  const level = (Number(params.level) || 2) as EnglishGameLevel;
   const timerEnabled = params.timer !== '0';
   const standard = activeProfile?.standard ?? 5;
   const lang = globalLanguage;
-  const maxTime = ENGLISH_LEVEL_TIMER_SECONDS[level];
+  const maxTime = ENGLISH_LEVEL_TIMER_SECONDS[level] ?? 20;
 
   const [roundSeed, setRoundSeed] = useState(0);
   const [cloudQuestions, setCloudQuestions] = useState<EnglishGameQuestionPayload[]>([]);
@@ -530,7 +530,7 @@ export default function EnglishGamePlayScreen() {
               {t('questionProgress', { current: index + 1, total: TOTAL_QUESTIONS })}
             </Text>
             <Text className="text-fuchsia-300 font-black text-[11px]">
-              Std {standard} • L{level}
+              {gameLogo.label}
             </Text>
           </View>
           <View className="h-2.5 bg-slate-900 border border-slate-800 rounded-full overflow-hidden">

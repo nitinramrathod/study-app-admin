@@ -3,6 +3,7 @@ export type AdminRole = 'SUPER_ADMIN' | 'CONTENT_ADMIN' | 'EDITOR' | 'VIEWER';
 export type AdminModuleKey =
   | 'overview'
   | 'math_lessons'
+  | 'math_levels'
   | 'english_lessons'
   | 'vocabulary'
   | 'english_games'
@@ -17,6 +18,7 @@ export const ALL_ADMIN_MODULES: {
 }[] = [
   { key: 'overview', label: 'Dashboard Overview', description: 'View stats & sync guide', href: '/admin' },
   { key: 'math_lessons', label: 'Math Lessons', description: 'Create & publish math chapters', href: '/admin/lessons' },
+  { key: 'math_levels', label: 'Math Level Configs', description: '100-level dynamic rules per game', href: '/admin/math-levels' },
   { key: 'english_lessons', label: 'English Lessons', description: 'Create & publish grammar lessons', href: '/admin/english' },
   { key: 'vocabulary', label: 'Daily Vocabulary', description: 'Manage words & 5 examples', href: '/admin/vocabulary' },
   { key: 'english_games', label: 'English Games', description: 'Manage mini-game questions', href: '/admin/games' },
@@ -28,13 +30,31 @@ export const ALL_MODULE_KEYS: AdminModuleKey[] = ALL_ADMIN_MODULES.map((m) => m.
 
 export const ROLE_DEFAULT_PERMISSIONS: Record<AdminRole, AdminModuleKey[]> = {
   SUPER_ADMIN: ALL_MODULE_KEYS,
-  CONTENT_ADMIN: ['overview', 'math_lessons', 'english_lessons', 'vocabulary', 'english_games', 'students'],
-  EDITOR: ['overview', 'math_lessons', 'english_lessons', 'vocabulary', 'english_games'],
+  CONTENT_ADMIN: [
+    'overview',
+    'math_lessons',
+    'math_levels',
+    'english_lessons',
+    'vocabulary',
+    'english_games',
+    'students',
+  ],
+  EDITOR: [
+    'overview',
+    'math_lessons',
+    'math_levels',
+    'english_lessons',
+    'vocabulary',
+    'english_games',
+  ],
   VIEWER: ['overview', 'students'],
 };
 
 export function requiredModuleForPath(pathname: string): AdminModuleKey | null {
   if (pathname === '/admin' || pathname === '/api/admin/overview') return 'overview';
+  if (pathname.startsWith('/admin/math-levels') || pathname.startsWith('/api/admin/math-levels')) {
+    return 'math_levels';
+  }
   if (pathname.startsWith('/admin/lessons') || pathname.startsWith('/api/admin/lessons')) {
     return 'math_lessons';
   }
@@ -63,5 +83,6 @@ export function hasModuleAccess(
 ): boolean {
   if (!moduleKey) return true;
   if (role === 'SUPER_ADMIN') return true;
+  if (moduleKey === 'math_levels' && permissions.includes('math_lessons')) return true;
   return permissions.includes(moduleKey);
 }

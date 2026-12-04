@@ -1,20 +1,26 @@
 import * as SQLite from 'expo-sqlite';
 import type {
-  DifficultyLevel,
   EnglishGameLevel,
   EnglishGameQuestionPayload,
   EnglishGameType,
   EnglishLessonPayload,
   LanguageCode,
   LessonSource,
+  MathGameType,
+  MathLevelConfigPayload,
   OperationType,
   ReminderFrequency,
   ReminderSubject,
   StandardNumber,
+  StarRating,
   StudyLessonPayload,
   SubjectType,
   VocabularyWordPayload,
 } from '../../shared/contracts';
+import {
+  calculateLevelStars,
+  DEFAULT_MATH_LEVEL_CONFIGS,
+} from '../../shared/mathLevelPresets';
 import { BUNDLED_ENGLISH_LESSONS } from '../data/bundledEnglishLessons';
 import { BUNDLED_LESSONS } from '../data/bundledLessons';
 import { BUNDLED_VOCABULARY } from '../data/bundledVocabulary';
@@ -55,7 +61,7 @@ export interface GameSessionRecord {
   id: string;
   profile_id: string;
   operation: OperationType;
-  level: DifficultyLevel;
+  level: number;
   timer_enabled: number;
   total_questions: number;
   correct_count: number;
@@ -63,6 +69,26 @@ export interface GameSessionRecord {
   not_given_count: number;
   marks_earned: number;
   played_at: string;
+}
+
+export interface MathLevelProgressRecord {
+  id: string;
+  profile_id: string;
+  game_type: MathGameType;
+  level: number;
+  completed: number;
+  attempts_count: number;
+  questions_attempted: number;
+  correct_count: number;
+  wrong_count: number;
+  not_given_count: number;
+  accuracy_pct: number;
+  best_accuracy_pct: number;
+  stars_earned: 0 | StarRating;
+  best_stars: 0 | StarRating;
+  marks_earned: number;
+  synced: number;
+  last_played_at: string;
 }
 
 export interface StoredLessonRow {
@@ -108,7 +134,7 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       id TEXT PRIMARY KEY NOT NULL,
       profile_id TEXT NOT NULL,
       operation TEXT NOT NULL,
-      level INTEGER NOT NULL CHECK(level >= 1 AND level <= 5),
+      level INTEGER NOT NULL CHECK(level >= 1 AND level <= 100),
       timer_enabled INTEGER NOT NULL,
       total_questions INTEGER NOT NULL,
       correct_count INTEGER NOT NULL,
@@ -116,6 +142,38 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       not_given_count INTEGER NOT NULL,
       marks_earned INTEGER NOT NULL,
       played_at TEXT NOT NULL,
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS math_level_configs (
+      id TEXT PRIMARY KEY NOT NULL,
+      game_type TEXT NOT NULL,
+      start_level INTEGER NOT NULL,
+      end_level INTEGER NOT NULL,
+      version INTEGER NOT NULL DEFAULT 1,
+      payload_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS math_level_progress (
+      id TEXT PRIMARY KEY NOT NULL,
+      profile_id TEXT NOT NULL,
+      game_type TEXT NOT NULL,
+      level INTEGER NOT NULL CHECK(level >= 1 AND level <= 100),
+      completed INTEGER NOT NULL DEFAULT 0,
+      attempts_count INTEGER NOT NULL DEFAULT 1,
+      questions_attempted INTEGER NOT NULL DEFAULT 0,
+      correct_count INTEGER NOT NULL DEFAULT 0,
+      wrong_count INTEGER NOT NULL DEFAULT 0,
+      not_given_count INTEGER NOT NULL DEFAULT 0,
+      accuracy_pct INTEGER NOT NULL DEFAULT 0,
+      best_accuracy_pct INTEGER NOT NULL DEFAULT 0,
+      stars_earned REAL NOT NULL DEFAULT 0,
+      best_stars REAL NOT NULL DEFAULT 0,
+      marks_earned INTEGER NOT NULL DEFAULT 0,
+      synced INTEGER NOT NULL DEFAULT 0,
+      last_played_at TEXT NOT NULL,
+      UNIQUE(profile_id, game_type, level),
       FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
     );
 
@@ -194,6 +252,40 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
     );
   `);
 
+  // Safe table migration: expand game_sessions CHECK constraint from <= 5 to <= 100 if needed
+  try {
+    const schemaRow = await db.getFirstAsync<{ sql: string }>(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'game_sessions'"
+    );
+    if (schemaRow?.sql && schemaRow.sql.includes('level <= 5')) {
+      await db.execAsync(`
+        PRAGMA foreign_keys = OFF;
+        BEGIN TRANSACTION;
+        CREATE TABLE game_sessions_new (
+          id TEXT PRIMARY KEY NOT NULL,
+          profile_id TEXT NOT NULL,
+          operation TEXT NOT NULL,
+          level INTEGER NOT NULL CHECK(level >= 1 AND level <= 100),
+          timer_enabled INTEGER NOT NULL,
+          total_questions INTEGER NOT NULL,
+          correct_count INTEGER NOT NULL,
+          wrong_count INTEGER NOT NULL,
+          not_given_count INTEGER NOT NULL,
+          marks_earned INTEGER NOT NULL,
+          played_at TEXT NOT NULL,
+          FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+        );
+        INSERT INTO game_sessions_new SELECT * FROM game_sessions;
+        DROP TABLE game_sessions;
+        ALTER TABLE game_sessions_new RENAME TO game_sessions;
+        COMMIT;
+        PRAGMA foreign_keys = ON;
+      `);
+    }
+  } catch {
+    // Ignore if already migrated
+  }
+
   // Safe migrations for existing profiles table
   const alterStatements = [
     'ALTER TABLE profiles ADD COLUMN daily_word_target INTEGER NOT NULL DEFAULT 5',
@@ -212,7 +304,24 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
 
   await seedBundledLessons(db);
   await seedBundledEnglishData(db);
+  await seedDefaultMathLevelConfigs(db);
   await ensureDefaultProfile(db);
+}
+
+async function seedDefaultMathLevelConfigs(db: SQLite.SQLiteDatabase): Promise<void> {
+  const row = await db.getFirstAsync<{ count: number }>(
+    'SELECT COUNT(*) as count FROM math_level_configs'
+  );
+  if (row && row.count > 0) return;
+
+  const now = new Date().toISOString();
+  for (const cfg of DEFAULT_MATH_LEVEL_CONFIGS) {
+    await db.runAsync(
+      `INSERT OR IGNORE INTO math_level_configs (id, game_type, start_level, end_level, version, payload_json, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [cfg.id, cfg.gameType, cfg.startLevel, cfg.endLevel, cfg.version || 1, JSON.stringify(cfg), now]
+    );
+  }
 }
 
 async function seedBundledLessons(db: SQLite.SQLiteDatabase): Promise<void> {
@@ -377,7 +486,7 @@ export async function markProfileSynced(profileId: string, syncedMarks: number):
 export async function recordGameSession(input: {
   profileId: string;
   operation: OperationType;
-  level: DifficultyLevel;
+  level: number;
   timerEnabled: boolean;
   totalQuestions: number;
   correctCount: number;
@@ -886,6 +995,23 @@ export async function setApiBaseUrlDb(url: string): Promise<string> {
   return cleaned;
 }
 
+export async function getBackgroundMusicEnabledDb(): Promise<boolean> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ value: string }>(
+    "SELECT value FROM app_settings WHERE key = 'background_music_enabled'"
+  );
+  return row ? row.value !== '0' : true;
+}
+
+export async function setBackgroundMusicEnabledDb(enabled: boolean): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    `INSERT INTO app_settings (key, value) VALUES ('background_music_enabled', ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    [enabled ? '1' : '0']
+  );
+}
+
 export async function replaceCloudStudyLessonsForStandard(
   standard: StandardNumber,
   lessons: StudyLessonPayload[]
@@ -965,4 +1091,177 @@ export async function getCloudEnglishGames(
     [standard, level, gameType]
   );
   return rows.map((r) => JSON.parse(r.payload_json) as EnglishGameQuestionPayload);
+}
+
+// ============================================================================
+// MATH 100-LEVEL CONFIGS (OFFLINE CACHE) & LEVEL ACHIEVEMENTS
+// ============================================================================
+
+export async function getMathLevelConfigsDb(
+  gameType?: MathGameType
+): Promise<MathLevelConfigPayload[]> {
+  const db = await getDatabase();
+  const rows = gameType
+    ? await db.getAllAsync<{ payload_json: string }>(
+        'SELECT payload_json FROM math_level_configs WHERE game_type = ? ORDER BY start_level ASC, end_level ASC',
+        [gameType]
+      )
+    : await db.getAllAsync<{ payload_json: string }>(
+        'SELECT payload_json FROM math_level_configs ORDER BY game_type ASC, start_level ASC, end_level ASC'
+      );
+  if (rows.length === 0) {
+    return gameType
+      ? DEFAULT_MATH_LEVEL_CONFIGS.filter((c) => c.gameType === gameType)
+      : DEFAULT_MATH_LEVEL_CONFIGS;
+  }
+  return rows.map((r) => JSON.parse(r.payload_json) as MathLevelConfigPayload);
+}
+
+export async function replaceCloudMathLevelConfigs(
+  configs: MathLevelConfigPayload[]
+): Promise<void> {
+  if (!Array.isArray(configs) || configs.length === 0) return;
+  const db = await getDatabase();
+  const now = new Date().toISOString();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM math_level_configs');
+    for (const cfg of configs) {
+      await db.runAsync(
+        `INSERT INTO math_level_configs (id, game_type, start_level, end_level, version, payload_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          cfg.id,
+          cfg.gameType,
+          cfg.startLevel,
+          cfg.endLevel,
+          cfg.version || 1,
+          JSON.stringify(cfg),
+          now,
+        ]
+      );
+    }
+  });
+}
+
+export async function recordMathLevelAchievement(input: {
+  profileId: string;
+  gameType: MathGameType;
+  level: number;
+  questionsAttempted: number;
+  correctCount: number;
+  wrongCount: number;
+  notGivenCount: number;
+  marksEarned: number;
+  passAccuracyPct?: number;
+}): Promise<MathLevelProgressRecord> {
+  const db = await getDatabase();
+  const accuracyPct =
+    input.questionsAttempted > 0
+      ? Math.round((input.correctCount / input.questionsAttempted) * 100)
+      : 0;
+  const { completed, starsEarned } = calculateLevelStars(
+    accuracyPct,
+    input.passAccuracyPct ?? 40
+  );
+  const now = new Date().toISOString();
+
+  const existing = await db.getFirstAsync<MathLevelProgressRecord>(
+    'SELECT * FROM math_level_progress WHERE profile_id = ? AND game_type = ? AND level = ?',
+    [input.profileId, input.gameType, input.level]
+  );
+
+  const nextCompleted = existing?.completed || completed ? 1 : 0;
+  const nextAttempts = (existing?.attempts_count ?? 0) + 1;
+  const bestAccuracy = Math.max(existing?.best_accuracy_pct ?? 0, accuracyPct);
+  const bestStars = Math.max(existing?.best_stars ?? 0, starsEarned);
+  const id = existing?.id || `mlp_${input.profileId}_${input.gameType}_${input.level}`;
+
+  await db.runAsync(
+    `INSERT INTO math_level_progress (
+       id, profile_id, game_type, level, completed, attempts_count,
+       questions_attempted, correct_count, wrong_count, not_given_count,
+       accuracy_pct, best_accuracy_pct, stars_earned, best_stars,
+       marks_earned, synced, last_played_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+     ON CONFLICT(profile_id, game_type, level) DO UPDATE SET
+       completed = excluded.completed,
+       attempts_count = excluded.attempts_count,
+       questions_attempted = excluded.questions_attempted,
+       correct_count = excluded.correct_count,
+       wrong_count = excluded.wrong_count,
+       not_given_count = excluded.not_given_count,
+       accuracy_pct = excluded.accuracy_pct,
+       best_accuracy_pct = excluded.best_accuracy_pct,
+       stars_earned = excluded.stars_earned,
+       best_stars = excluded.best_stars,
+       marks_earned = excluded.marks_earned,
+       synced = 0,
+       last_played_at = excluded.last_played_at`,
+    [
+      id,
+      input.profileId,
+      input.gameType,
+      input.level,
+      nextCompleted,
+      nextAttempts,
+      input.questionsAttempted,
+      input.correctCount,
+      input.wrongCount,
+      input.notGivenCount,
+      accuracyPct,
+      bestAccuracy,
+      starsEarned,
+      bestStars,
+      input.marksEarned,
+      now,
+    ]
+  );
+
+  const saved = await db.getFirstAsync<MathLevelProgressRecord>(
+    'SELECT * FROM math_level_progress WHERE profile_id = ? AND game_type = ? AND level = ?',
+    [input.profileId, input.gameType, input.level]
+  );
+  if (!saved) throw new Error('Failed to save level progress');
+  return saved;
+}
+
+export async function getMathLevelProgressForProfile(
+  profileId: string,
+  gameType?: MathGameType
+): Promise<MathLevelProgressRecord[]> {
+  const db = await getDatabase();
+  if (gameType) {
+    return db.getAllAsync<MathLevelProgressRecord>(
+      'SELECT * FROM math_level_progress WHERE profile_id = ? AND game_type = ? ORDER BY level ASC',
+      [profileId, gameType]
+    );
+  }
+  return db.getAllAsync<MathLevelProgressRecord>(
+    'SELECT * FROM math_level_progress WHERE profile_id = ? ORDER BY game_type ASC, level ASC',
+    [profileId]
+  );
+}
+
+export async function getUnsyncedMathLevelProgress(
+  profileId: string
+): Promise<MathLevelProgressRecord[]> {
+  const db = await getDatabase();
+  return db.getAllAsync<MathLevelProgressRecord>(
+    'SELECT * FROM math_level_progress WHERE profile_id = ? AND synced = 0 ORDER BY last_played_at ASC',
+    [profileId]
+  );
+}
+
+export async function markMathLevelProgressSynced(
+  profileId: string,
+  records: { gameType: MathGameType; level: number }[]
+): Promise<void> {
+  if (records.length === 0) return;
+  const db = await getDatabase();
+  for (const r of records) {
+    await db.runAsync(
+      'UPDATE math_level_progress SET synced = 1 WHERE profile_id = ? AND game_type = ? AND level = ?',
+      [profileId, r.gameType, r.level]
+    );
+  }
 }

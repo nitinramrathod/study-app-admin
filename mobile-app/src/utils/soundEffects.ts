@@ -1,6 +1,13 @@
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import * as Speech from 'expo-speech';
 import type { LanguageCode } from '../../shared/contracts';
+import {
+  beginSpeechDuck,
+  endSpeechDuck,
+  ensureBackgroundMusicPlaying,
+  ensureMixedAudioMode,
+  pulseSfxDuck,
+} from './backgroundMusic';
 
 const SOUND_ASSETS = {
   click: require('../../assets/sounds/click.wav'),
@@ -13,6 +20,7 @@ const playerCache: Partial<Record<keyof typeof SOUND_ASSETS, AudioPlayer>> = {};
 async function playAsset(type: keyof typeof SOUND_ASSETS, enabled: boolean): Promise<void> {
   if (!enabled) return;
   try {
+    await ensureMixedAudioMode();
     let player = playerCache[type];
     if (!player) {
       player = createAudioPlayer(SOUND_ASSETS[type]);
@@ -26,14 +34,17 @@ async function playAsset(type: keyof typeof SOUND_ASSETS, enabled: boolean): Pro
 }
 
 export function playClickSound(enabled: boolean): void {
+  ensureBackgroundMusicPlaying();
   void playAsset('click', enabled);
 }
 
 export function playCorrectSound(enabled: boolean): void {
+  if (enabled) pulseSfxDuck(900);
   void playAsset('correct', enabled);
 }
 
 export function playWrongSound(enabled: boolean): void {
+  if (enabled) pulseSfxDuck(800);
   void playAsset('wrong', enabled);
 }
 
@@ -63,6 +74,7 @@ export function speakQuestion(
   enabled = true
 ): void {
   if (!enabled) return;
+  const token = beginSpeechDuck();
   try {
     Speech.stop();
     const spokenExpr = formatMathForSpeech(expression, lang);
@@ -70,9 +82,12 @@ export function speakQuestion(
       language: lang === 'hi' ? 'hi-IN' : 'en-IN',
       rate: 0.92,
       pitch: 1.05,
+      onDone: () => endSpeechDuck(token),
+      onStopped: () => endSpeechDuck(token),
+      onError: () => endSpeechDuck(token),
     });
   } catch {
-    // Ignore speech errors if TTS engine is unavailable
+    endSpeechDuck(token);
   }
 }
 
@@ -81,6 +96,8 @@ export function stopSpeech(): void {
     Speech.stop();
   } catch {
     // Ignore
+  } finally {
+    endSpeechDuck();
   }
 }
 
@@ -89,17 +106,25 @@ export function speakText(
   lang: LanguageCode,
   onDone?: () => void
 ): void {
+  const token = beginSpeechDuck();
+  let settled = false;
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    endSpeechDuck(token);
+    onDone?.();
+  };
   try {
     Speech.stop();
     Speech.speak(text, {
       language: lang === 'hi' ? 'hi-IN' : 'en-IN',
       rate: 0.9,
       pitch: 1.02,
-      onDone,
-      onStopped: onDone,
-      onError: onDone,
+      onDone: finish,
+      onStopped: finish,
+      onError: finish,
     });
   } catch {
-    onDone?.();
+    finish();
   }
 }

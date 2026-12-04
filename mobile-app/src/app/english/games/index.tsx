@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import { Check, Flame, Play, Sparkles, Timer, Trophy, Zap } from 'lucide-react-native';
 import {
   ENGLISH_LEVEL_TIMER_SECONDS,
-  type EnglishGameLevel,
   type EnglishGameType,
 } from '../../../../shared/contracts';
 import { AnimatedToggle } from '../../../components/AnimatedToggle';
@@ -63,35 +62,7 @@ const GAMES: EnglishGameMeta[] = [
   },
 ];
 
-const LEVEL_CARDS: {
-  lvl: EnglishGameLevel;
-  stars: string;
-  tag: string;
-  activeClass: string;
-  badgeText: string;
-}[] = [
-  {
-    lvl: 1,
-    stars: '★',
-    tag: 'Starter',
-    activeClass: 'bg-emerald-600 border-emerald-300 border-b-emerald-800',
-    badgeText: 'text-emerald-200',
-  },
-  {
-    lvl: 2,
-    stars: '★★',
-    tag: 'Pro',
-    activeClass: 'bg-amber-600 border-amber-300 border-b-amber-800',
-    badgeText: 'text-amber-100',
-  },
-  {
-    lvl: 3,
-    stars: '★★★',
-    tag: 'Legend',
-    activeClass: 'bg-rose-600 border-rose-300 border-b-rose-800',
-    badgeText: 'text-rose-100',
-  },
-];
+const DEFAULT_ENGLISH_TIMER = ENGLISH_LEVEL_TIMER_SECONDS[2];
 
 export default function EnglishGamesSetupScreen() {
   const router = useRouter();
@@ -99,7 +70,6 @@ export default function EnglishGamesSetupScreen() {
   const { activeProfile, soundEffectsEnabled } = useAppStore();
 
   const [gameType, setGameType] = useState<EnglishGameType>('MISSING_WORD');
-  const [level, setLevel] = useState<EnglishGameLevel>(1);
   const [timerEnabled, setTimerEnabled] = useState(true);
 
   const floatAnim = useRef(new Animated.Value(0)).current;
@@ -117,7 +87,7 @@ export default function EnglishGamesSetupScreen() {
   const translateY = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
   const scale = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.14] });
 
-  const seconds = ENGLISH_LEVEL_TIMER_SECONDS[level];
+  const seconds = DEFAULT_ENGLISH_TIMER;
   const selectedGame = GAMES.find((g) => g.key === gameType) ?? GAMES[0];
 
   const handleStart = () => {
@@ -126,7 +96,6 @@ export default function EnglishGamesSetupScreen() {
       pathname: '/english/games/play',
       params: {
         gameType,
-        level: String(level),
         timer: timerEnabled ? '1' : '0',
       },
     });
@@ -156,14 +125,9 @@ export default function EnglishGamesSetupScreen() {
 
           {activeProfile && (
             <View className="items-end gap-1">
-              <View className="bg-slate-950/50 border border-fuchsia-300/40 px-2.5 py-1 rounded-full">
-                <Text className="text-fuchsia-100 font-black text-[11px]">
-                  {t('standard', { num: activeProfile.standard })}
-                </Text>
-              </View>
-              <View className="bg-amber-400/20 border border-amber-300/50 px-2.5 py-0.5 rounded-full flex-row items-center">
-                <Trophy size={11} color="#fde68a" />
-                <Text className="text-amber-200 font-black text-[10px] ml-1">
+              <View className="bg-amber-400/20 border border-amber-300/50 px-3 py-1 rounded-full flex-row items-center">
+                <Trophy size={12} color="#fde68a" />
+                <Text className="text-amber-200 font-black text-xs ml-1">
                   {activeProfile.total_marks} pts
                 </Text>
               </View>
@@ -180,10 +144,7 @@ export default function EnglishGamesSetupScreen() {
             </Text>
           </View>
           <View className="flex-row items-center gap-1.5">
-            <View className="bg-fuchsia-500/70 px-2 py-0.5 rounded-full">
-              <Text className="text-white font-black text-[10px]">L{level}</Text>
-            </View>
-            <View className="bg-sky-500/40 px-2 py-0.5 rounded-full">
+            <View className="bg-sky-500/40 px-2.5 py-0.5 rounded-full">
               <Text className="text-sky-100 font-black text-[10px]">
                 {timerEnabled ? `⏱ ${seconds}s` : '♾️ Relaxed'}
               </Text>
@@ -252,48 +213,9 @@ export default function EnglishGamesSetupScreen() {
         })}
       </View>
 
-      {/* Step 2: Challenge Level */}
-      <Text className="text-sky-300 font-black text-xs uppercase tracking-wider mb-2.5">
-        2. {t('chooseLevel')}
-      </Text>
-      <View className="flex-row justify-between gap-2.5 mb-5">
-        {LEVEL_CARDS.map((item) => {
-          const selected = level === item.lvl;
-          return (
-            <Pressable
-              key={item.lvl}
-              onPress={() => {
-                playClickSound(soundEffectsEnabled);
-                setLevel(item.lvl);
-              }}
-              className={`flex-1 py-3.5 px-2 rounded-3xl border-2 border-b-4 items-center active:scale-[0.97] ${
-                selected ? item.activeClass : 'bg-slate-900 border-slate-700 border-b-slate-800'
-              }`}
-            >
-              <Text className="text-amber-300 text-xs font-black tracking-widest mb-1">
-                {item.stars}
-              </Text>
-              <Text className="text-white font-black text-lg">L{item.lvl}</Text>
-              <Text className={`text-[11px] font-extrabold ${selected ? item.badgeText : 'text-slate-300'}`}>
-                {item.tag}
-              </Text>
-              <View
-                className={`mt-1.5 px-2 py-0.5 rounded-full ${
-                  selected ? 'bg-black/25' : 'bg-slate-800'
-                }`}
-              >
-                <Text className="text-[10px] font-black text-white">
-                  ⏱ {ENGLISH_LEVEL_TIMER_SECONDS[item.lvl]}s
-                </Text>
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      {/* Step 3: Timer Mode */}
+      {/* Step 2: Timer Mode */}
       <Text className="text-emerald-300 font-black text-xs uppercase tracking-wider mb-2.5">
-        3. {t('timerMode')}
+        2. {t('timerMode')}
       </Text>
       <View
         className={`bg-slate-900 border-2 rounded-3xl p-4 mb-6 flex-row items-center justify-between ${
