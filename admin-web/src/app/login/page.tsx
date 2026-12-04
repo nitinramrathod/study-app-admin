@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -9,7 +10,6 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
-  GraduationCap,
   Loader2,
   Lock,
   Sparkles,
@@ -93,8 +93,14 @@ export default function LoginPage() {
         <div className="lg:col-span-5 w-full max-w-md mx-auto lg:ml-auto">
           <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl text-slate-900 dark:text-slate-100 border border-white/40 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl">
             <div className="flex items-center gap-3 mb-5">
-              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 to-sky-500 text-white flex items-center justify-center shadow-md shadow-indigo-500/25 shrink-0">
-                <GraduationCap className="w-6 h-6" />
+              <div className="w-11 h-11 rounded-2xl bg-white border border-slate-200 dark:border-slate-700 p-1.5 flex items-center justify-center shadow-md shadow-indigo-500/15 shrink-0 overflow-hidden">
+                <Image
+                  src="/app-icon.png"
+                  alt="Math English Expert icon"
+                  width={34}
+                  height={34}
+                  className="w-full h-full object-contain"
+                />
               </div>
               <div>
                 <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
