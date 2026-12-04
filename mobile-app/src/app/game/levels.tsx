@@ -251,8 +251,16 @@ export default function GameLevelsScreen() {
           />
         </View>
 
-        {/* 1 to 100 Level Bands */}
-        {levelBands.map((band) => (
+        {/* Level Bands */}
+        {levelBands.map((band) => {
+          const bandCompletedCount = band.levels.filter((l) => progressByLevel.get(l)?.completed).length;
+          const bandStarsEarned = band.levels.reduce(
+            (sum, l) => sum + (progressByLevel.get(l)?.bestStars ?? 0),
+            0
+          );
+          const bandAttempted = bandCompletedCount > 0;
+
+          return (
           <View
             key={band.key}
             className="bg-slate-900/90 border border-slate-800 rounded-3xl p-4 mb-4"
@@ -265,6 +273,25 @@ export default function GameLevelsScreen() {
                 </Text>
               </View>
             </View>
+
+            <View className="flex-row items-center justify-between gap-2 mb-2">
+              {!bandAttempted ? (
+                <View className="flex-row items-center gap-2 bg-slate-950/80 border border-slate-800 px-2.5 py-1 rounded-full">
+                  <StarRatingRow stars={0} size={11} gap={1} />
+                  <Text className="text-slate-300 text-[10px] font-bold">
+                    Not attempted level • Start at #{band.startLevel}
+                  </Text>
+                </View>
+              ) : (
+                <View className="flex-row items-center gap-2 bg-emerald-950/60 border border-emerald-500/40 px-2.5 py-1 rounded-full">
+                  <Star size={11} color="#fbbf24" fill="#fbbf24" />
+                  <Text className="text-emerald-200 text-[10px] font-bold">
+                    {Number(bandStarsEarned.toFixed(1))} / {band.levels.length * 3} ★ • {bandCompletedCount}/{band.levels.length} done
+                  </Text>
+                </View>
+              )}
+            </View>
+
             {band.description ? (
               <Text className="text-slate-400 text-xs mb-3">{band.description}</Text>
             ) : (
@@ -274,9 +301,11 @@ export default function GameLevelsScreen() {
             <View className="flex-row flex-wrap gap-2">
               {band.levels.map((lvl) => {
                 const stat = progressByLevel.get(lvl);
-                const unlocked = lvl <= maxUnlockedLevel;
-                const isCurrent = lvl === maxUnlockedLevel;
                 const completed = Boolean(stat?.completed);
+                const isBandFirst = lvl === band.startLevel;
+                const prevCompleted = lvl > 1 && Boolean(progressByLevel.get(lvl - 1)?.completed);
+                const unlocked = isBandFirst || prevCompleted || completed;
+                const isPlayableCurrent = unlocked && !completed;
                 const stars = stat?.bestStars ?? 0;
 
                 return (
@@ -288,7 +317,7 @@ export default function GameLevelsScreen() {
                     className={`py-2.5 px-1 rounded-2xl border-2 items-center justify-center ${
                       !unlocked
                         ? 'bg-slate-950/70 border-slate-800/70 opacity-60'
-                        : isCurrent && !completed
+                        : isPlayableCurrent
                         ? 'bg-sky-600/25 border-sky-400'
                         : completed
                         ? 'bg-emerald-950/60 border-emerald-500/50'
@@ -299,7 +328,7 @@ export default function GameLevelsScreen() {
                       className={`text-sm font-black mb-1 ${
                         !unlocked
                           ? 'text-slate-500'
-                          : isCurrent && !completed
+                          : isPlayableCurrent
                           ? 'text-sky-200'
                           : 'text-white'
                       }`}
@@ -321,7 +350,8 @@ export default function GameLevelsScreen() {
               })}
             </View>
           </View>
-        ))}
+          );
+        })}
       </ScrollView>
     </SafeAreaView>
   );
