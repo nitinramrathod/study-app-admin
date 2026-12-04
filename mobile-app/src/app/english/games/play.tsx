@@ -30,8 +30,13 @@ import {
   type EnglishGameType,
 } from '../../../../shared/contracts';
 import { LeaveGameModal } from '../../../components/LeaveGameModal';
-import { getCloudEnglishGames } from '../../../db/database';
+import {
+  getCloudEnglishGamesForGame,
+  getCompletedEnglishQuestionKeys,
+  markEnglishQuestionsCompleted,
+} from '../../../db/database';
 import { generateEnglishQuestionBatch } from '../../../engine/englishGameGenerator';
+import { distributeEnglishQuestionOptions } from '../../../engine/optionShuffle';
 import { useAppStore } from '../../../store/useAppStore';
 import {
   playClickSound,
@@ -115,31 +120,65 @@ export default function EnglishGamePlayScreen() {
   } = useAppStore();
 
   const gameType = (params.gameType as EnglishGameType) || 'MISSING_WORD';
-  const level = (Number(params.level) || 1) as EnglishGameLevel;
+  const level = (Number(params.level) || 2) as EnglishGameLevel;
   const timerEnabled = params.timer !== '0';
   const standard = activeProfile?.standard ?? 5;
   const lang = globalLanguage;
-  const maxTime = ENGLISH_LEVEL_TIMER_SECONDS[level];
+  const maxTime = ENGLISH_LEVEL_TIMER_SECONDS[level] ?? 20;
 
   const [roundSeed, setRoundSeed] = useState(0);
-  const [cloudQuestions, setCloudQuestions] = useState<EnglishGameQuestionPayload[]>([]);
+  const [questions, setQuestions] = useState<EnglishGameQuestionPayload[]>([]);
+  const [questionsReady, setQuestionsReady] = useState(false);
+  const [totalDbCount, setTotalDbCount] = useState(0);
+  const [userDoneCount, setUserDoneCount] = useState(0);
 
   useEffect(() => {
-    getCloudEnglishGames(standard, level, gameType)
-      .then(setCloudQuestions)
-      .catch(() => setCloudQuestions([]));
-  }, [standard, level, gameType, roundSeed]);
+    let active = true;
+    const profileId = activeProfile?.id ?? '';
+    setQuestionsReady(false);
 
-  const questions = useMemo(() => {
-    const generated = generateEnglishQuestionBatch(standard, level, gameType, TOTAL_QUESTIONS);
-    if (cloudQuestions.length === 0) return generated;
-    const seen = new Set(cloudQuestions.map((q) => `${q.questionText}::${q.correctAnswer}`));
-    const merged = [
-      ...cloudQuestions.slice(0, TOTAL_QUESTIONS),
-      ...generated.filter((q) => !seen.has(`${q.questionText}::${q.correctAnswer}`)),
-    ];
-    return merged.slice(0, TOTAL_QUESTIONS);
-  }, [standard, level, gameType, roundSeed, cloudQuestions]);
+    Promise.all([
+      getCloudEnglishGamesForGame(gameType, standard),
+      profileId ? getCompletedEnglishQuestionKeys(profileId, gameType) : Promise.resolve([]),
+    ])
+      .then(([allCloud, completedKeys]) => {
+        if (!active) return;
+        const completedSet = new Set(completedKeys);
+        const unseenCloud = allCloud.filter((q) => !completedSet.has(q.id));
+        const dbDoneCount = allCloud.filter((q) => completedSet.has(q.id)).length;
+        setTotalDbCount(allCloud.length);
+        setUserDoneCount(allCloud.length > 0 ? dbDoneCount : completedKeys.length);
+
+        const pickedFromDb = unseenCloud.slice(0, TOTAL_QUESTIONS);
+        if (pickedFromDb.length >= TOTAL_QUESTIONS) {
+          setQuestions(distributeEnglishQuestionOptions(pickedFromDb));
+        } else {
+          const needed = TOTAL_QUESTIONS - pickedFromDb.length;
+          const generated = generateEnglishQuestionBatch(standard, level, gameType, needed + 10);
+          const seenText = new Set(
+            pickedFromDb.map((q) => `${q.questionText}::${q.correctAnswer}`)
+          );
+          const extras = generated
+            .filter((q) => !seenText.has(`${q.questionText}::${q.correctAnswer}`))
+            .slice(0, needed);
+          setQuestions(distributeEnglishQuestionOptions([...pickedFromDb, ...extras]));
+        }
+        setQuestionsReady(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setQuestions(
+          distributeEnglishQuestionOptions(
+            generateEnglishQuestionBatch(standard, level, gameType, TOTAL_QUESTIONS)
+          )
+        );
+        setQuestionsReady(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activeProfile?.id, standard, level, gameType, roundSeed]);
 
   const [index, setIndex] = useState(0);
   const [answerState, setAnswerState] = useState<AnswerState>('IDLE');
@@ -306,6 +345,17 @@ export default function EnglishGamePlayScreen() {
     playClickSound(soundEffectsEnabled);
     setSelectedOpt(opt);
 
+    if (activeProfile?.id) {
+      const qKey =
+        currentQuestion.source === 'CLOUD_OTA'
+          ? currentQuestion.id
+          : `${currentQuestion.questionText}::${currentQuestion.correctAnswer}`;
+      void markEnglishQuestionsCompleted(activeProfile.id, gameType, [qKey]);
+      if (currentQuestion.source === 'CLOUD_OTA' || totalDbCount === 0) {
+        setUserDoneCount((c) => (totalDbCount > 0 ? Math.min(totalDbCount, c + 1) : c + 1));
+      }
+    }
+
     if (opt === currentQuestion.correctAnswer) {
       const earned = timerEnabled ? 12 : 10;
       setAnswerState('CORRECT');
@@ -444,7 +494,17 @@ export default function EnglishGamePlayScreen() {
     );
   }
 
-  if (!currentQuestion) return null;
+  if (!questionsReady || !currentQuestion) {
+    return (
+      <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950 items-center justify-center px-6">
+        <Text className="text-3xl mb-3">{gameLogo.symbol}</Text>
+        <Text className="text-white text-lg font-black">Loading {gameLogo.label}...</Text>
+        <Text className="text-slate-400 text-xs font-semibold mt-1">
+          Preparing fresh sentences for {activeProfile?.name || 'you'}
+        </Text>
+      </SafeAreaView>
+    );
+  }
 
   const progressPct = Math.round(((index + 1) / TOTAL_QUESTIONS) * 100);
   const timerUrgent = timeLeft <= 5;
@@ -474,6 +534,11 @@ export default function EnglishGamePlayScreen() {
           </View>
 
           <View key="eng-hud-stats" className="flex-row items-center gap-1.5">
+            <View className="bg-slate-900 border border-slate-700 px-2.5 py-1 rounded-full">
+              <Text className="text-sky-300 font-black text-[10px]">
+                {totalDbCount > 0 ? `Done ${userDoneCount}/${totalDbCount}` : `Done ${userDoneCount}`}
+              </Text>
+            </View>
             {streak >= 2 ? (
               <View key="eng-streak-pill" className="bg-orange-500/25 border border-orange-400/60 px-2.5 py-1 rounded-full flex-row items-center">
                 <Flame size={12} color="#fb923c" />
@@ -530,7 +595,7 @@ export default function EnglishGamePlayScreen() {
               {t('questionProgress', { current: index + 1, total: TOTAL_QUESTIONS })}
             </Text>
             <Text className="text-fuchsia-300 font-black text-[11px]">
-              Std {standard} • L{level}
+              {gameLogo.label}
             </Text>
           </View>
           <View className="h-2.5 bg-slate-900 border border-slate-800 rounded-full overflow-hidden">

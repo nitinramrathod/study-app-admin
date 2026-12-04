@@ -1,128 +1,184 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LEVEL_TIMER_SECONDS,
-  type DifficultyLevel,
-  type OperationType,
-  type StandardNumber,
+  MATH_GAME_TYPES,
+  type MathGameType,
+  type MathLevelConfigPayload,
 } from '../../../shared/contracts';
-import { generateSmartOptions } from '../distractorGenerator';
 import {
-  generateQuestion,
-  generateQuestionBatch,
-  isValidVisibleMathQuestion,
-} from '../questionGenerator';
+  generateDynamicLevelQuestion,
+  generateDynamicLevelQuestionBatch,
+} from '../../../shared/mathLevelGenerator';
+import {
+  calculateLevelStars,
+  DEFAULT_MATH_LEVEL_CONFIGS,
+  resolveMathLevelConfig,
+} from '../../../shared/mathLevelPresets';
+import { isValidVisibleMathQuestion } from '../questionGenerator';
 
-const STANDARDS: StandardNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-const LEVELS: DifficultyLevel[] = [1, 2, 3];
-const OPERATIONS: OperationType[] = ['ADD', 'SUB', 'MUL', 'DIV', 'SQRT', 'BODMAS', 'MIXED'];
-
-describe('Smart Distractor Engine', () => {
-  it('always returns 4 unique options containing the correct answer', () => {
-    for (let i = 0; i < 50; i++) {
-      const res = generateSmartOptions({
-        correctAnswer: 24,
-        standard: 3,
-        operation: 'MUL',
-        operands: [6, 4],
-      });
-      expect(res.options).toHaveLength(4);
-      expect(new Set(res.options).size).toBe(4);
-      expect(res.options[res.correctIndex]).toBe(24);
-    }
-  });
-
-  it('includes operation confusion distractor when applicable (6 * 4 -> 10)', () => {
-    const res = generateSmartOptions({
-      correctAnswer: 24,
-      standard: 3,
-      operation: 'MUL',
-      operands: [6, 4],
-    });
-    expect(res.options).toContain(10);
-  });
-
-  it('includes sign-flip distractor for Std 6+ negative answers', () => {
-    const res = generateSmartOptions({
-      correctAnswer: -5,
-      standard: 6,
-      operation: 'SUB',
-    });
-    expect(res.options).toContain(5);
-    expect(res.options).toHaveLength(4);
-    expect(res.options[res.correctIndex]).toBe(-5);
-  });
-
-  it('does not generate negative distractors for Std 1-5 non-negative answers', () => {
-    for (let i = 0; i < 30; i++) {
-      const res = generateSmartOptions({
-        correctAnswer: 2,
-        standard: 1,
-        operation: 'SUB',
-        operands: [5, 3],
-        allowNegative: false,
-      });
-      for (const opt of res.options) {
-        expect(Number(opt)).toBeGreaterThanOrEqual(0);
+describe('100-Level Dynamic Math Config & Star System', () => {
+  it('resolves valid configurations for every level 1-100 across all math games', () => {
+    for (const gameType of MATH_GAME_TYPES) {
+      for (let level = 1; level <= 100; level++) {
+        const cfg = resolveMathLevelConfig(DEFAULT_MATH_LEVEL_CONFIGS, gameType, level);
+        expect(cfg.gameType).toBe(gameType);
+        expect(level).toBeGreaterThanOrEqual(cfg.startLevel);
+        expect(level).toBeLessThanOrEqual(cfg.endLevel);
       }
     }
   });
-});
 
-describe('Procedural Question Engine (Standards 1-10, Levels 1-5, All Operations)', () => {
-  it('generates valid bilingual questions across the entire 10x5x5 matrix', () => {
-    for (const std of STANDARDS) {
-      for (const level of LEVELS) {
-        for (const op of OPERATIONS) {
-          const q = generateQuestion(std, level, op);
-          expect(q.standard).toBe(std);
-          expect(q.level).toBe(level);
-          expect(q.operation).toBe(op);
-          expect(q.timeLimitSeconds).toBe(LEVEL_TIMER_SECONDS[level]);
-          expect(q.prompt.en.length).toBeGreaterThan(0);
-          expect(q.prompt.hi.length).toBeGreaterThan(0);
-          expect(q.explanation.en.length).toBeGreaterThan(0);
-          expect(q.explanation.hi.length).toBeGreaterThan(0);
-          expect(q.expression.length).toBeGreaterThan(0);
+  it('follows the exact 100-level Addition digit & decimal progression', () => {
+    const parseAddOperands = (expr: string): [number, number] => {
+      const [lhs, rhs] = expr.split('+').map((s) => Number(s.trim()));
+      return [lhs, rhs];
+    };
+
+    // 1-10: Single-digit addition
+    for (let i = 0; i < 15; i++) {
+      const q = generateDynamicLevelQuestion('ADD', (i % 10) + 1);
+      const [a, b] = parseAddOperands(q.expression);
+      expect(Number.isInteger(a)).toBe(true);
+      expect(Number.isInteger(b)).toBe(true);
+      expect(a).toBeGreaterThanOrEqual(1);
+      expect(a).toBeLessThanOrEqual(9);
+      expect(b).toBeGreaterThanOrEqual(1);
+      expect(b).toBeLessThanOrEqual(9);
+    }
+
+    // 11-20: Single-digit + Two-digit addition
+    for (let i = 0; i < 15; i++) {
+      const q = generateDynamicLevelQuestion('ADD', 11 + (i % 10));
+      const [a, b] = parseAddOperands(q.expression);
+      const lo = Math.min(a, b);
+      const hi = Math.max(a, b);
+      expect(lo).toBeGreaterThanOrEqual(1);
+      expect(lo).toBeLessThanOrEqual(9);
+      expect(hi).toBeGreaterThanOrEqual(10);
+      expect(hi).toBeLessThanOrEqual(99);
+    }
+
+    // 21-30: Two-digit addition
+    for (let i = 0; i < 10; i++) {
+      const q = generateDynamicLevelQuestion('ADD', 21 + i);
+      const [a, b] = parseAddOperands(q.expression);
+      expect(a).toBeGreaterThanOrEqual(10);
+      expect(a).toBeLessThanOrEqual(99);
+      expect(b).toBeGreaterThanOrEqual(10);
+      expect(b).toBeLessThanOrEqual(99);
+      expect(Number.isInteger(Number(q.correctAnswer))).toBe(true);
+    }
+
+    // 31-50: Two-digit addition with decimals
+    for (let i = 0; i < 10; i++) {
+      const q = generateDynamicLevelQuestion('ADD', 31 + i * 2);
+      expect(q.expression).toContain('.');
+    }
+
+    // 51-70: Three-digit addition
+    for (let i = 0; i < 10; i++) {
+      const q = generateDynamicLevelQuestion('ADD', 51 + i * 2);
+      const [a, b] = parseAddOperands(q.expression);
+      expect(a).toBeGreaterThanOrEqual(100);
+      expect(a).toBeLessThanOrEqual(999);
+      expect(b).toBeGreaterThanOrEqual(100);
+      expect(b).toBeLessThanOrEqual(999);
+    }
+
+    // 71-80: Three-digit addition with decimals
+    for (let i = 0; i < 10; i++) {
+      const q = generateDynamicLevelQuestion('ADD', 71 + i);
+      const [a, b] = parseAddOperands(q.expression);
+      expect(a).toBeGreaterThanOrEqual(100);
+      expect(b).toBeGreaterThanOrEqual(100);
+      expect(q.expression).toContain('.');
+    }
+
+    // 81-90: Four-digit addition
+    for (let i = 0; i < 10; i++) {
+      const q = generateDynamicLevelQuestion('ADD', 81 + i);
+      const [a, b] = parseAddOperands(q.expression);
+      expect(a).toBeGreaterThanOrEqual(1000);
+      expect(a).toBeLessThanOrEqual(9999);
+      expect(b).toBeGreaterThanOrEqual(1000);
+      expect(b).toBeLessThanOrEqual(9999);
+    }
+
+    // 91-100: Four-digit addition with decimals
+    for (let i = 0; i < 10; i++) {
+      const q = generateDynamicLevelQuestion('ADD', 91 + i);
+      const [a, b] = parseAddOperands(q.expression);
+      expect(a).toBeGreaterThanOrEqual(1000);
+      expect(b).toBeGreaterThanOrEqual(1000);
+      expect(q.expression).toContain('.');
+    }
+  });
+
+  it('generates valid 10-question batches with 4 unique options across sample levels of all 8 games', () => {
+    const sampleLevels = [1, 15, 35, 65, 85, 100];
+    for (const gameType of MATH_GAME_TYPES as MathGameType[]) {
+      for (const lvl of sampleLevels) {
+        const batch = generateDynamicLevelQuestionBatch(
+          gameType,
+          lvl,
+          DEFAULT_MATH_LEVEL_CONFIGS,
+          10
+        );
+        expect(batch).toHaveLength(10);
+        for (const q of batch) {
+          expect(q.level).toBe(lvl);
+          expect(q.operation).toBe(gameType);
           expect(q.options).toHaveLength(4);
           expect(new Set(q.options).size).toBe(4);
           expect(q.options[q.correctIndex]).toBe(q.correctAnswer);
+          expect(isValidVisibleMathQuestion(q)).toBe(true);
         }
       }
     }
   });
 
-  it('generates a batch of 10 unique-ID questions without duplicate expressions', () => {
-    for (const op of ['ADD', 'SUB', 'MUL', 'DIV', 'BODMAS', 'MIXED'] as OperationType[]) {
-      for (const std of [1, 3, 7] as StandardNumber[]) {
-        const batch = generateQuestionBatch(std, 1, op, 10);
-        expect(batch).toHaveLength(10);
-        const ids = new Set(batch.map((q) => q.id));
-        expect(ids.size).toBe(10);
-        const signatures = new Set(batch.map((q) => `${q.prompt.en}::${q.expression.replace(/\s+/g, '')}`));
-        expect(signatures.size).toBe(10);
-      }
+  it('respects dynamic Admin-configured level overrides on the fly', () => {
+    const adminOverride: MathLevelConfigPayload[] = [
+      {
+        id: 'custom_add_5',
+        gameType: 'ADD',
+        startLevel: 5,
+        endLevel: 5,
+        label: 'Custom Admin Override Level 5',
+        operand1Digits: 3,
+        operand2Digits: 3,
+        operand1Min: 500,
+        operand1Max: 520,
+        operand2Min: 300,
+        operand2Max: 320,
+        allowDecimals: false,
+        decimalPlaces: 0,
+        pattern: 'STANDARD',
+        questionsPerLevel: 6,
+        timeLimitSeconds: 18,
+        passAccuracyPct: 50,
+        isPublished: true,
+        version: 9,
+      },
+    ];
+
+    const batch = generateDynamicLevelQuestionBatch('ADD', 5, adminOverride);
+    expect(batch).toHaveLength(6);
+    for (const q of batch) {
+      expect(q.timeLimitSeconds).toBe(18);
+      const [a, b] = q.expression.split('+').map((s) => Number(s.trim()));
+      expect(a).toBeGreaterThanOrEqual(500);
+      expect(a).toBeLessThanOrEqual(520);
+      expect(b).toBeGreaterThanOrEqual(300);
+      expect(b).toBeLessThanOrEqual(320);
     }
   });
 
-  it('ensures every generated question across all standards, levels, and operations has visible operands', () => {
-    for (const std of STANDARDS) {
-      for (const level of LEVELS) {
-        for (const op of OPERATIONS) {
-          const batch = generateQuestionBatch(std, level, op, 10);
-          for (const q of batch) {
-            expect(isValidVisibleMathQuestion(q)).toBe(true);
-            expect(q.expression).not.toMatch(/\b(NaN|undefined|null|Infinity)\b/i);
-          }
-        }
-      }
-    }
-  });
-
-  it('rejects expressions with missing operands or NaN via isValidVisibleMathQuestion', () => {
-    const sample = generateQuestion(5, 1, 'ADD');
-    expect(isValidVisibleMathQuestion(sample)).toBe(true);
-    expect(isValidVisibleMathQuestion({ ...sample, expression: '4.3 + ' })).toBe(false);
-    expect(isValidVisibleMathQuestion({ ...sample, expression: '4.3 + NaN' })).toBe(false);
-    expect(isValidVisibleMathQuestion({ ...sample, expression: '' })).toBe(false);
+  it('awards 1, 1.5, 2, 2.5, or 3 stars based on performance accuracy', () => {
+    expect(calculateLevelStars(30)).toEqual({ completed: false, starsEarned: 0 });
+    expect(calculateLevelStars(40)).toEqual({ completed: true, starsEarned: 1 });
+    expect(calculateLevelStars(60)).toEqual({ completed: true, starsEarned: 1.5 });
+    expect(calculateLevelStars(75)).toEqual({ completed: true, starsEarned: 2 });
+    expect(calculateLevelStars(90)).toEqual({ completed: true, starsEarned: 2.5 });
+    expect(calculateLevelStars(100)).toEqual({ completed: true, starsEarned: 3 });
   });
 });

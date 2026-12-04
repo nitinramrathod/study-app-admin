@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
+  Easing,
+  Image,
   Linking,
   Modal,
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -14,10 +15,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import {
   Bell,
+  Check,
   Cloud,
   ExternalLink,
+  Gamepad2,
   Globe,
+  Music,
+  RefreshCw,
   Sparkles,
+  Trophy,
   Volume2,
   X,
 } from 'lucide-react-native';
@@ -28,17 +34,22 @@ import { playClickSound } from '../utils/soundEffects';
 import { AnimatedToggle } from './AnimatedToggle';
 import { AVATAR_EMOJIS } from './ProfilePopupModal';
 
+const APP_ICON = require('../../assets/favicon.png');
+
 interface HomeDrawerMenuProps {
   visible: boolean;
   onClose: () => void;
   isEnglishMode: boolean;
   activeProfile: ProfileRecord;
+  cloudRank?: { rank: number; totalInStandard: number } | null;
   globalLanguage: LanguageCode;
   soundEffectsEnabled: boolean;
+  backgroundMusicEnabled: boolean;
   speechEnabled: boolean;
   reminderFrequency: ReminderFrequency;
   reminderSubject: ReminderSubject;
   onToggleSound: (next: boolean) => void;
+  onToggleBackgroundMusic: (next: boolean) => void;
   onToggleSpeech: (next: boolean) => void;
   onChangeLanguage: (code: LanguageCode) => Promise<void>;
   onChangeDailyWordTarget: (target: number) => Promise<void>;
@@ -116,12 +127,15 @@ export function HomeDrawerMenu({
   onClose,
   isEnglishMode,
   activeProfile,
+  cloudRank,
   globalLanguage,
   soundEffectsEnabled,
+  backgroundMusicEnabled,
   speechEnabled,
   reminderFrequency,
   reminderSubject,
   onToggleSound,
+  onToggleBackgroundMusic,
   onToggleSpeech,
   onChangeLanguage,
   onChangeDailyWordTarget,
@@ -130,10 +144,86 @@ export function HomeDrawerMenu({
 }: HomeDrawerMenuProps) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const [customTargetInput, setCustomTargetInput] = useState('');
+  const [syncState, setSyncState] = useState<'IDLE' | 'SYNCING' | 'SUCCESS' | 'OFFLINE'>('IDLE');
   const [syncStatusMsg, setSyncStatusMsg] = useState<string | null>(null);
 
   const slideAnim = useRef(new Animated.Value(-340)).current;
+  const liquidFillAnim = useRef(new Animated.Value(0)).current;
+  const waveShiftAnim = useRef(new Animated.Value(0)).current;
+  const spinAnim = useRef(new Animated.Value(0)).current;
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const waveLoopRef = useRef<Animated.CompositeAnimation | null>(null);
+  const spinLoopRef = useRef<Animated.CompositeAnimation | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+      waveLoopRef.current?.stop();
+      spinLoopRef.current?.stop();
+    };
+  }, []);
+
+  const handleLiquidSyncPress = async () => {
+    if (syncState === 'SYNCING') return;
+    if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+    playClickSound(soundEffectsEnabled);
+
+    setSyncState('SYNCING');
+    setSyncStatusMsg('Syncing...');
+    liquidFillAnim.setValue(0.08);
+    waveShiftAnim.setValue(0);
+    spinAnim.setValue(0);
+
+    waveLoopRef.current = Animated.loop(
+      Animated.timing(waveShiftAnim, {
+        toValue: 1,
+        duration: 1100,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+    spinLoopRef.current = Animated.loop(
+      Animated.timing(spinAnim, {
+        toValue: 1,
+        duration: 1200,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+    waveLoopRef.current.start();
+    spinLoopRef.current.start();
+
+    Animated.timing(liquidFillAnim, {
+      toValue: 0.78,
+      duration: 950,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+
+    const ok = await onSyncAll();
+
+    Animated.timing(liquidFillAnim, {
+      toValue: 1,
+      duration: 380,
+      easing: Easing.out(Easing.ease),
+      useNativeDriver: true,
+    }).start(() => {
+      waveLoopRef.current?.stop();
+      spinLoopRef.current?.stop();
+      setSyncState(ok ? 'SUCCESS' : 'OFFLINE');
+      setSyncStatusMsg(ok ? 'Updated lessons & stars!' : 'Offline — saved locally');
+
+      resetTimerRef.current = setTimeout(() => {
+        Animated.timing(liquidFillAnim, {
+          toValue: 0,
+          duration: 320,
+          useNativeDriver: true,
+        }).start(() => {
+          setSyncState('IDLE');
+        });
+      }, 2200);
+    });
+  };
 
   useEffect(() => {
     if (visible) {
@@ -170,9 +260,21 @@ export function HomeDrawerMenu({
             }`}
           >
             <View className="flex-row items-center justify-between mb-3">
-              <View className="flex-row items-center">
-                <Text className="text-xl mr-1.5">🚀</Text>
-                <Text className="text-white text-xl font-black">Adventure Hub</Text>
+              <View className="flex-row items-center flex-1 mr-2 min-w-0">
+                <View className="w-9 h-9 rounded-xl bg-white border border-amber-300 overflow-hidden mr-2.5 p-1 items-center justify-center shrink-0">
+                  <Image
+                    source={APP_ICON}
+                    style={{ width: '100%', height: '100%' }}
+                    resizeMode="contain"
+                  />
+                </View>
+                <Text
+                  className="text-white text-lg font-black flex-1"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  Math English Expert
+                </Text>
               </View>
               <Pressable
                 onPress={() => {
@@ -185,31 +287,68 @@ export function HomeDrawerMenu({
               </Pressable>
             </View>
 
-            {/* Active Kid Mini Passport */}
-            <View className="bg-slate-950/45 border-2 border-white/20 rounded-2xl p-3 flex-row items-center">
-              <View className="w-12 h-12 rounded-2xl bg-amber-400 border-2 border-amber-200 items-center justify-center mr-3">
-                <Text className="text-3xl">{AVATAR_EMOJIS[activeProfile.avatar] ?? '🦉'}</Text>
+            {/* Active Kid Mini Passport + Scoreboard */}
+            <View className="bg-slate-950/45 border-2 border-white/20 rounded-2xl p-3">
+              <View className="flex-row items-center mb-2.5">
+                <View className="w-11 h-11 rounded-2xl bg-amber-400 border-2 border-amber-200 items-center justify-center mr-3">
+                  <Text className="text-2xl">{AVATAR_EMOJIS[activeProfile.avatar] ?? '🦉'}</Text>
+                </View>
+                <View className="flex-1 min-w-0">
+                  <Text className="text-white font-black text-base" numberOfLines={1}>
+                    {activeProfile.name}
+                  </Text>
+                  <View className="flex-row items-center gap-1.5 mt-0.5 flex-wrap">
+                    <View className="bg-sky-400/25 px-2 py-0.5 rounded-full">
+                      <Text className="text-sky-200 text-[10px] font-black">
+                        🎓 {t('standard', { num: activeProfile.standard })}
+                      </Text>
+                    </View>
+                    {cloudRank && (
+                      <View className="bg-amber-400/25 px-2 py-0.5 rounded-full">
+                        <Text className="text-amber-200 text-[10px] font-black">
+                          🏆 #{cloudRank.rank}/{cloudRank.totalInStandard}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
               </View>
-              <View className="flex-1">
-                <Text className="text-white font-black text-base" numberOfLines={1}>
-                  {activeProfile.name}
-                </Text>
-                <View className="flex-row items-center flex-wrap gap-1.5 mt-0.5">
-                  <View className="bg-sky-400/25 px-2 py-0.5 rounded-full">
-                    <Text className="text-sky-200 text-[10px] font-black">
-                      🎓 {t('standard', { num: activeProfile.standard })}
+
+              <View className="flex-row gap-1.5">
+                <View className="flex-1 bg-slate-900/85 border border-amber-400/45 rounded-xl py-1.5 px-1 items-center">
+                  <View className="flex-row items-center gap-1">
+                    <Trophy size={12} color="#fbbf24" />
+                    <Text className="text-sm font-black text-white">
+                      {activeProfile.total_marks}
                     </Text>
                   </View>
-                  <View className="bg-amber-400/25 px-2 py-0.5 rounded-full">
-                    <Text className="text-amber-200 text-[10px] font-black">
-                      🏆 {activeProfile.total_marks}
+                  <Text className="text-amber-200 text-[9px] font-bold text-center" numberOfLines={1}>
+                    {t('totalMarks')}
+                  </Text>
+                </View>
+
+                <View className="flex-1 bg-slate-900/85 border border-sky-400/45 rounded-xl py-1.5 px-1 items-center">
+                  <View className="flex-row items-center gap-1">
+                    <Sparkles size={12} color="#38bdf8" />
+                    <Text className="text-sm font-black text-white">
+                      {activeProfile.study_points}
                     </Text>
                   </View>
-                  <View className="bg-emerald-400/25 px-2 py-0.5 rounded-full">
-                    <Text className="text-emerald-200 text-[10px] font-black">
-                      ✨ {activeProfile.study_points} SP
+                  <Text className="text-sky-200 text-[9px] font-bold text-center" numberOfLines={1}>
+                    {t('studyPoints')}
+                  </Text>
+                </View>
+
+                <View className="flex-1 bg-slate-900/85 border border-emerald-400/45 rounded-xl py-1.5 px-1 items-center">
+                  <View className="flex-row items-center gap-1">
+                    <Gamepad2 size={12} color="#34d399" />
+                    <Text className="text-sm font-black text-white">
+                      {activeProfile.games_played}
                     </Text>
                   </View>
+                  <Text className="text-emerald-200 text-[9px] font-bold text-center" numberOfLines={1}>
+                    {t('gamesPlayed')}
+                  </Text>
                 </View>
               </View>
             </View>
@@ -225,148 +364,199 @@ export function HomeDrawerMenu({
               🎛️ My Controls &amp; Settings
             </Text>
 
-            {/* Sound Effects */}
-            <View className="bg-slate-800/95 border-2 border-emerald-500/40 rounded-3xl p-3.5 mb-3 flex-row items-center justify-between">
-              <View className="flex-row items-center flex-1 pr-3">
-                <View className="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 items-center justify-center">
-                  <Volume2 size={20} color="#34d399" />
+            {/* Combined Audio, Voice & Language Box */}
+            <View className="bg-slate-800/95 border-2 border-sky-500/35 rounded-3xl px-3.5 py-3 mb-3">
+              {/* Button Click Sound */}
+              <View className="flex-row items-center justify-between gap-3 pb-2.5">
+                <View className="flex-row items-center flex-1 min-w-0 pr-2">
+                  <View className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-400/35 items-center justify-center shrink-0">
+                    <Volume2 size={16} color="#34d399" />
+                  </View>
+                  <View className="ml-2.5 flex-1 min-w-0">
+                    <Text className="text-white font-black text-xs" numberOfLines={1}>
+                      {t('soundEffects')}
+                    </Text>
+                    <Text className="text-emerald-300/90 text-[10px] font-semibold" numberOfLines={1}>
+                      {soundEffectsEnabled ? 'Fun sounds ON' : 'Quiet mode'}
+                    </Text>
+                  </View>
                 </View>
-                <View className="ml-3 flex-1">
-                  <Text className="text-white font-black text-sm">🔊 {t('soundEffects')}</Text>
-                  <Text className="text-emerald-300 text-[11px] font-bold">
-                    {soundEffectsEnabled ? '🎉 Fun sounds ON' : '🤫 Quiet mode'}
-                  </Text>
+                <View className="shrink-0 pl-1">
+                  <AnimatedToggle
+                    value={soundEffectsEnabled}
+                    onValueChange={(next) => {
+                      onToggleSound(next);
+                      if (next) playClickSound(true);
+                    }}
+                    activeColor="#10b981"
+                  />
                 </View>
               </View>
-              <AnimatedToggle
-                value={soundEffectsEnabled}
-                onValueChange={(next) => {
-                  onToggleSound(next);
-                  if (next) playClickSound(true);
-                }}
-                activeColor="#10b981"
-              />
-            </View>
 
-            {/* Voice Reader */}
-            <View className="bg-slate-800/95 border-2 border-sky-500/40 rounded-3xl p-3.5 mb-3 flex-row items-center justify-between">
-              <View className="flex-row items-center flex-1 pr-3">
-                <View className="w-10 h-10 rounded-2xl bg-sky-500/20 border border-sky-400/40 items-center justify-center">
-                  <Sparkles size={20} color="#38bdf8" />
-                </View>
-                <View className="ml-3 flex-1">
-                  <Text className="text-white font-black text-sm">🗣️ {t('voiceReader')}</Text>
-                  <Text className="text-sky-300 text-[11px] font-bold">
-                    {speechEnabled ? '🎧 Speaks aloud' : '🔇 Muted'}
-                  </Text>
-                </View>
-              </View>
-              <AnimatedToggle
-                value={speechEnabled}
-                onValueChange={(next) => {
-                  playClickSound(soundEffectsEnabled);
-                  onToggleSpeech(next);
-                }}
-                activeColor="#0ea5e9"
-              />
-            </View>
+              <View className="h-px bg-slate-700/70" />
 
-            {/* Language Selector */}
-            <View className="bg-slate-800/95 border-2 border-violet-500/40 rounded-3xl p-3.5 mb-3">
-              <View className="flex-row items-center mb-2.5">
-                <View className="w-8 h-8 rounded-xl bg-violet-500/25 items-center justify-center mr-2">
-                  <Globe size={16} color="#c4b5fd" />
+              {/* Background Music */}
+              <View className="flex-row items-center justify-between gap-3 py-2.5">
+                <View className="flex-row items-center flex-1 min-w-0 pr-2">
+                  <View className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/35 items-center justify-center shrink-0">
+                    <Music size={16} color="#fbbf24" />
+                  </View>
+                  <View className="ml-2.5 flex-1 min-w-0">
+                    <Text className="text-white font-black text-xs" numberOfLines={1}>
+                      {t('backgroundMusic')}
+                    </Text>
+                    <Text className="text-amber-300/90 text-[10px] font-semibold" numberOfLines={1}>
+                      {backgroundMusicEnabled ? 'Soft music ON' : 'Music muted'}
+                    </Text>
+                  </View>
                 </View>
-                <Text className="text-white font-black text-sm">🌍 {t('selectLanguage')}</Text>
-              </View>
-              <View className="flex-row gap-2">
-                {SUPPORTED_LANGUAGES.map((langItem) => {
-                  const selected = globalLanguage === langItem.code;
-                  return (
-                    <Pressable
-                      key={langItem.code}
-                      onPress={async () => {
-                        playClickSound(soundEffectsEnabled);
-                        await onChangeLanguage(langItem.code);
-                      }}
-                      className={`flex-1 py-2.5 px-3 rounded-2xl items-center ${
-                        selected
-                          ? 'bg-violet-500 border-b-4 border-violet-700'
-                          : 'bg-slate-900 border-2 border-slate-700'
-                      }`}
-                    >
-                      <Text className="text-white font-black text-xs">
-                        {langItem.code === 'en' ? '🔤 ' : '🇮🇳 '}
-                        {langItem.nativeLabel}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Daily Word Target */}
-            <View className="bg-slate-800/95 border-2 border-fuchsia-500/40 rounded-3xl p-3.5 mb-3">
-              <Text className="text-white font-black text-sm mb-2">
-                🎯 {t('dailyWordTargetLabel')} ({activeProfile.daily_word_target || 5})
-              </Text>
-              <View className="flex-row gap-2 mb-2.5">
-                {[5, 10, 15, 20].map((val) => {
-                  const active = (activeProfile.daily_word_target || 5) === val;
-                  return (
-                    <Pressable
-                      key={val}
-                      onPress={async () => {
-                        playClickSound(soundEffectsEnabled);
-                        await onChangeDailyWordTarget(val);
-                      }}
-                      className={`flex-1 py-2 rounded-2xl items-center ${
-                        active
-                          ? 'bg-fuchsia-500 border-b-4 border-fuchsia-700'
-                          : 'bg-slate-900 border-2 border-slate-700'
-                      }`}
-                    >
-                      <Text className="text-white font-black text-xs">{val}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <View className="flex-row gap-2">
-                <TextInput
-                  value={customTargetInput}
-                  onChangeText={setCustomTargetInput}
-                  keyboardType="number-pad"
-                  placeholder="Custom (1–50)"
-                  placeholderTextColor="#64748b"
-                  className="flex-1 bg-slate-950 border-2 border-slate-700 rounded-2xl px-3 py-2 text-white font-bold text-xs"
-                />
-                <Pressable
-                  onPress={async () => {
-                    const num = Number(customTargetInput);
-                    if (num >= 1 && num <= 50) {
+                <View className="shrink-0 pl-1">
+                  <AnimatedToggle
+                    value={backgroundMusicEnabled}
+                    onValueChange={(next) => {
                       playClickSound(soundEffectsEnabled);
-                      await onChangeDailyWordTarget(num);
-                      setCustomTargetInput('');
-                    }
-                  }}
-                  className="bg-fuchsia-500 border-b-4 border-fuchsia-700 px-4 py-2 rounded-2xl justify-center"
-                >
-                  <Text className="text-white font-black text-xs">Set!</Text>
-                </Pressable>
+                      onToggleBackgroundMusic(next);
+                    }}
+                    activeColor="#f59e0b"
+                  />
+                </View>
+              </View>
+
+              <View className="h-px bg-slate-700/70" />
+
+              {/* Read Questions Aloud */}
+              <View className="flex-row items-center justify-between gap-3 py-2.5">
+                <View className="flex-row items-center flex-1 min-w-0 pr-2">
+                  <View className="w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/35 items-center justify-center shrink-0">
+                    <Sparkles size={16} color="#38bdf8" />
+                  </View>
+                  <View className="ml-2.5 flex-1 min-w-0">
+                    <Text className="text-white font-black text-xs" numberOfLines={1}>
+                      {t('voiceReader')}
+                    </Text>
+                    <Text className="text-sky-300/90 text-[10px] font-semibold" numberOfLines={1}>
+                      {speechEnabled ? 'Speaks aloud' : 'Muted'}
+                    </Text>
+                  </View>
+                </View>
+                <View className="shrink-0 pl-1">
+                  <AnimatedToggle
+                    value={speechEnabled}
+                    onValueChange={(next) => {
+                      playClickSound(soundEffectsEnabled);
+                      onToggleSpeech(next);
+                    }}
+                    activeColor="#0ea5e9"
+                  />
+                </View>
+              </View>
+
+              <View className="h-px bg-slate-700/70" />
+
+              {/* Select Language */}
+              <View className="flex-row items-center justify-between gap-2 pt-2.5">
+                <View className="flex-row items-center flex-1 min-w-0 pr-2">
+                  <View className="w-8 h-8 rounded-xl bg-violet-500/20 border border-violet-400/35 items-center justify-center shrink-0">
+                    <Globe size={16} color="#c4b5fd" />
+                  </View>
+                  <View className="ml-2.5 flex-1 min-w-0">
+                    <Text className="text-white font-black text-xs" numberOfLines={1}>
+                      {t('selectLanguage')}
+                    </Text>
+                    <Text className="text-violet-300 text-[10px] font-bold" numberOfLines={1}>
+                      भाषा चुनें
+                    </Text>
+                  </View>
+                </View>
+
+                <View className="flex-row items-center gap-1 shrink-0 bg-slate-900/90 p-1 rounded-2xl border border-slate-700/80">
+                  {SUPPORTED_LANGUAGES.map((langItem) => {
+                    const selected = globalLanguage === langItem.code;
+                    return (
+                      <Pressable
+                        key={langItem.code}
+                        onPress={async () => {
+                          playClickSound(soundEffectsEnabled);
+                          await onChangeLanguage(langItem.code);
+                        }}
+                        className={`px-2.5 py-1.5 rounded-xl items-center ${
+                          selected ? 'bg-violet-500 border-b-2 border-violet-700' : 'bg-transparent'
+                        }`}
+                      >
+                        <Text
+                          className={`font-black text-[11px] ${
+                            selected ? 'text-white' : 'text-slate-300'
+                          }`}
+                        >
+                          {langItem.code === 'en' ? 'EN' : 'हिंदी'}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </View>
             </View>
 
-            {/* Study Reminders */}
-            <View className="bg-slate-800/95 border-2 border-amber-500/40 rounded-3xl p-3.5 mb-3">
-              <View className="flex-row items-center mb-1.5">
-                <View className="w-8 h-8 rounded-xl bg-amber-500/20 items-center justify-center mr-2">
-                  <Bell size={16} color="#fbbf24" />
+            {/* Combined Daily Word Target & Study Reminders */}
+            <View className="bg-slate-800/95 border-2 border-amber-500/35 rounded-3xl px-3.5 py-3 mb-3">
+              {/* Daily Word Target (Preset Pills Only) */}
+              <View className="flex-row items-center justify-between gap-2 pb-2.5">
+                <View className="flex-1 min-w-0 pr-2">
+                  <Text className="text-white font-black text-xs" numberOfLines={1}>
+                    🎯 {t('dailyWordTargetLabel')}
+                  </Text>
+                  <Text className="text-fuchsia-300 text-[10px] font-semibold" numberOfLines={1}>
+                    {activeProfile.daily_word_target || 5} {t('wordsPerDay')}
+                  </Text>
                 </View>
-                <Text className="text-white font-black text-sm">⏰ Study Reminders (4h)</Text>
+
+                <View className="flex-row items-center gap-1 shrink-0 bg-slate-900/90 p-1 rounded-2xl border border-slate-700/80">
+                  {[5, 10, 15, 20].map((val) => {
+                    const active = (activeProfile.daily_word_target || 5) === val;
+                    return (
+                      <Pressable
+                        key={val}
+                        onPress={async () => {
+                          playClickSound(soundEffectsEnabled);
+                          await onChangeDailyWordTarget(val);
+                        }}
+                        className={`px-2.5 py-1.5 rounded-xl items-center ${
+                          active
+                            ? 'bg-fuchsia-500 border-b-2 border-fuchsia-700'
+                            : 'bg-transparent'
+                        }`}
+                      >
+                        <Text
+                          className={`font-black text-[11px] ${
+                            active ? 'text-white' : 'text-slate-300'
+                          }`}
+                        >
+                          {val}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </View>
-              <Text className="text-slate-300 text-[11px] font-medium mb-2.5">
-                Gentle nudge every 4 hours until today’s goal is complete!
-              </Text>
+
+              <View className="h-px bg-slate-700/70 mb-2.5" />
+
+              {/* Study Reminders */}
+              <View className="flex-row items-center justify-between mb-2">
+                <View className="flex-row items-center flex-1 min-w-0 pr-2">
+                  <View className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/35 items-center justify-center shrink-0 mr-2.5">
+                    <Bell size={15} color="#fbbf24" />
+                  </View>
+                  <View className="flex-1 min-w-0">
+                    <Text className="text-white font-black text-xs" numberOfLines={1}>
+                      Study Reminders (4h)
+                    </Text>
+                    <Text className="text-slate-400 text-[10px] font-medium" numberOfLines={1}>
+                      Gentle nudge until today’s goal is done
+                    </Text>
+                  </View>
+                </View>
+              </View>
 
               <View className="flex-row gap-1.5 mb-2">
                 {(
@@ -384,10 +574,10 @@ export function HomeDrawerMenu({
                         playClickSound(soundEffectsEnabled);
                         onChangeReminder(item.key, reminderSubject);
                       }}
-                      className={`flex-1 py-2 rounded-2xl items-center ${
+                      className={`flex-1 py-1.5 rounded-xl items-center ${
                         selected
-                          ? 'bg-amber-400 border-b-4 border-amber-600'
-                          : 'bg-slate-900 border-2 border-slate-700'
+                          ? 'bg-amber-400 border-b-2 border-amber-600'
+                          : 'bg-slate-900 border border-slate-700'
                       }`}
                     >
                       <Text
@@ -418,10 +608,10 @@ export function HomeDrawerMenu({
                         playClickSound(soundEffectsEnabled);
                         onChangeReminder(reminderFrequency, item.key);
                       }}
-                      className={`flex-1 py-2 rounded-2xl items-center ${
+                      className={`flex-1 py-1.5 rounded-xl items-center ${
                         selected
-                          ? 'bg-sky-500 border-b-4 border-sky-700'
-                          : 'bg-slate-900 border-2 border-slate-700'
+                          ? 'bg-sky-500 border-b-2 border-sky-700'
+                          : 'bg-slate-900 border border-slate-700'
                       }`}
                     >
                       <Text className="text-[10px] font-black text-white">{item.label}</Text>
@@ -431,75 +621,138 @@ export function HomeDrawerMenu({
               </View>
             </View>
 
-            {/* Cloud Sync */}
-            <View className="bg-slate-800/95 border-2 border-cyan-500/40 rounded-3xl p-3.5 mb-3">
-              <View className="flex-row items-center mb-1.5">
-                <View className="w-8 h-8 rounded-xl bg-cyan-500/20 items-center justify-center mr-2">
-                  <Cloud size={16} color="#22d3ee" />
+            {/* Compact Cloud Sync with Liquid-Fill Button */}
+            <View className="bg-slate-800/95 border-2 border-cyan-500/35 rounded-2xl p-3 mb-2.5 flex-row items-center justify-between gap-2.5">
+              <View className="flex-row items-center flex-1 min-w-0 pr-1">
+                <View className="w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-400/35 items-center justify-center shrink-0 mr-2.5">
+                  <Cloud size={15} color="#22d3ee" />
                 </View>
-                <Text className="text-white font-black text-sm">☁️ Cloud Sync</Text>
-              </View>
-              <Text className="text-slate-300 text-[11px] mb-2.5">
-                Fetch latest lessons, vocabulary &amp; save your star scores!
-              </Text>
-              <Pressable
-                onPress={async () => {
-                  playClickSound(soundEffectsEnabled);
-                  setSyncStatusMsg('Syncing magic...');
-                  const ok = await onSyncAll();
-                  setSyncStatusMsg(
-                    ok
-                      ? '🎉 Synced lessons, vocab & profile!'
-                      : '😴 Offline right now — saved locally!'
-                  );
-                }}
-                className="bg-emerald-500 border-b-4 border-emerald-700 py-3 rounded-2xl items-center active:opacity-90"
-              >
-                <Text className="text-white font-black text-xs">🚀 Sync Now!</Text>
-              </Pressable>
-              {syncStatusMsg && (
-                <Text className="text-sky-300 text-[11px] font-bold mt-2 text-center">
-                  {syncStatusMsg}
-                </Text>
-              )}
-            </View>
-
-            {/* Brand & Official Website */}
-            <View className="bg-slate-800/95 border-2 border-indigo-500/40 rounded-3xl p-3.5 mb-3">
-              <View className="flex-row items-center mb-1.5">
-                <View className="w-8 h-8 rounded-xl bg-indigo-500/20 items-center justify-center mr-2">
-                  <Globe size={16} color="#a5b4fc" />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-white font-black text-sm">🌐 Protonity Learn</Text>
-                  <Text className="text-indigo-300 text-[10px] font-bold">
-                    Math English Expert
+                <View className="flex-1 min-w-0">
+                  <Text className="text-white font-black text-xs" numberOfLines={1}>
+                    Cloud Sync
+                  </Text>
+                  <Text
+                    className={`text-[10px] font-semibold ${
+                      syncState === 'SUCCESS'
+                        ? 'text-emerald-300'
+                        : syncState === 'OFFLINE'
+                        ? 'text-amber-300'
+                        : 'text-slate-400'
+                    }`}
+                    numberOfLines={1}
+                  >
+                    {syncStatusMsg || 'Lessons, levels & stars'}
                   </Text>
                 </View>
               </View>
-              <Text className="text-slate-300 text-[11px] mb-2.5">
-                Visit our official website for updates, guides &amp; privacy info.
-              </Text>
+
               <Pressable
-                onPress={() => {
-                  playClickSound(soundEffectsEnabled);
-                  void Linking.openURL('https://protonity.vercel.app').catch(() => {});
-                }}
-                className="bg-indigo-500 border-b-4 border-indigo-700 py-2.5 px-3 rounded-2xl flex-row items-center justify-center active:opacity-90"
+                disabled={syncState === 'SYNCING'}
+                onPress={handleLiquidSyncPress}
+                className={`relative overflow-hidden h-10 min-w-[116px] px-3.5 rounded-xl border items-center justify-center shrink-0 ${
+                  syncState === 'OFFLINE'
+                    ? 'bg-slate-900 border-amber-400/60'
+                    : 'bg-slate-900 border-emerald-400/60'
+                }`}
               >
-                <Text className="text-white font-black text-xs mr-1.5">
-                  protonity.vercel.app
-                </Text>
-                <ExternalLink size={14} color="#ffffff" />
+                {/* Idle fill or rising liquid fill */}
+                {syncState === 'IDLE' ? (
+                  <View className="absolute inset-0 bg-emerald-500" />
+                ) : (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      bottom: 0,
+                      transform: [
+                        {
+                          translateY: liquidFillAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [42, -6],
+                          }),
+                        },
+                      ],
+                    }}
+                  >
+                    {/* Animated SVG Liquid Wave Crest */}
+                    <Animated.View
+                      style={{
+                        width: 240,
+                        height: 14,
+                        marginTop: -10,
+                        transform: [
+                          {
+                            translateX: waveShiftAnim.interpolate({
+                              inputRange: [0, 1],
+                              outputRange: [0, -120],
+                            }),
+                          },
+                        ],
+                      }}
+                    >
+                      <Svg width={240} height={14} viewBox="0 0 240 14">
+                        <Path
+                          d="M0 7 Q 30 0 60 7 T 120 7 T 180 7 T 240 7 L 240 14 L 0 14 Z"
+                          fill={syncState === 'OFFLINE' ? '#f59e0b' : '#10b981'}
+                        />
+                      </Svg>
+                    </Animated.View>
+                    <View
+                      style={{
+                        flex: 1,
+                        backgroundColor: syncState === 'OFFLINE' ? '#f59e0b' : '#10b981',
+                      }}
+                    />
+                  </Animated.View>
+                )}
+
+                <View className="relative z-10 flex-row items-center gap-1.5">
+                  {syncState === 'SYNCING' ? (
+                    <Animated.View
+                      style={{
+                        transform: [
+                          {
+                            rotate: spinAnim.interpolate({
+                              inputRange: [0, 1],
+                              outputRange: ['0deg', '360deg'],
+                            }),
+                          },
+                        ],
+                      }}
+                    >
+                      <RefreshCw size={13} color="#ffffff" />
+                    </Animated.View>
+                  ) : syncState === 'SUCCESS' ? (
+                    <Check size={14} color="#ffffff" strokeWidth={3} />
+                  ) : (
+                    <RefreshCw size={13} color="#ffffff" />
+                  )}
+                  <Text
+                    className={`font-black text-xs ${
+                      syncState === 'OFFLINE' ? 'text-white' : 'text-white'
+                    }`}
+                  >
+                    {syncState === 'SYNCING'
+                      ? 'Syncing...'
+                      : syncState === 'SUCCESS'
+                      ? 'Synced!'
+                      : syncState === 'OFFLINE'
+                      ? 'Offline'
+                      : 'Sync Now'}
+                  </Text>
+                </View>
               </Pressable>
             </View>
 
-            {/* Follow Us On Social Section */}
-            <View className="bg-slate-800/95 border-2 border-amber-400/40 rounded-3xl p-3.5 mb-2">
-              <Text className="text-amber-300 text-xs font-black uppercase tracking-wider mb-2.5 text-center">
-                📣 Follow Us On
+            {/* Follow Us & Protonity Learn Website (Compact Icon Row) */}
+            <View className="bg-slate-800/95 border-2 border-amber-400/40 rounded-2xl p-2.5 mb-2">
+              <Text className="text-amber-300 text-[11px] font-black uppercase tracking-wider mb-2 text-center">
+                📣 Follow Us
               </Text>
-              <View className="flex-row justify-between gap-2">
+              <View className="flex-row justify-between gap-2 mb-2">
                 {SOCIAL_LINKS.map((item) => (
                   <Pressable
                     key={item.key}
@@ -508,24 +761,43 @@ export function HomeDrawerMenu({
                       playClickSound(soundEffectsEnabled);
                       void Linking.openURL(item.url).catch(() => {});
                     }}
-                    className={`flex-1 py-2.5 rounded-2xl items-center justify-center active:scale-95 ${item.btnClass}`}
+                    className={`flex-1 py-2 rounded-xl items-center justify-center active:scale-95 ${item.btnClass}`}
                   >
                     <SocialBrandIcon kind={item.key} />
-                    <Text className="text-white text-[9px] font-black mt-1" numberOfLines={1}>
-                      {item.label}
-                    </Text>
                   </Pressable>
                 ))}
               </View>
+              <Pressable
+                onPress={() => {
+                  playClickSound(soundEffectsEnabled);
+                  void Linking.openURL('https://protonity.vercel.app').catch(() => {});
+                }}
+                className="bg-indigo-500 border-b-2 border-indigo-700 py-2 px-3 rounded-xl flex-row items-center justify-between active:opacity-90"
+              >
+                <View className="flex-row items-center flex-1 pr-2">
+                  <Globe size={13} color="#ffffff" />
+                  <Text className="text-white font-black text-[11px] ml-1.5" numberOfLines={1}>
+                    protonity.vercel.app
+                  </Text>
+                </View>
+                <ExternalLink size={12} color="#ffffff" />
+              </Pressable>
             </View>
           </ScrollView>
 
           <View
             style={{ paddingBottom: Math.max(insets.bottom + 6, 12) }}
-            className="px-4 pt-2.5 bg-slate-950/70 border-t border-slate-800"
+            className="px-4 pt-2.5 bg-slate-950/70 border-t border-slate-800 flex-row items-center justify-center gap-2"
           >
+            <View className="w-4 h-4 rounded overflow-hidden bg-white p-0.5">
+              <Image
+                source={APP_ICON}
+                style={{ width: '100%', height: '100%' }}
+                resizeMode="contain"
+              />
+            </View>
             <Text className="text-slate-400 text-[11px] font-bold text-center">
-              ✨ Protonity Learn • Math English Expert
+              Protonity Learn • Math English Expert
             </Text>
           </View>
         </Animated.View>

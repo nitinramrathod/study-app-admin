@@ -15,9 +15,9 @@ export async function GET(request: NextRequest) {
 
     await connectToDatabase();
     const [lessons, vocabulary, gameQuestions] = await Promise.all([
-      EnglishLesson.find({ standard, isPublished: true }).sort({ chapterNumber: 1 }).lean(),
-      VocabularyWord.find({ standard, isPublished: true }).lean(),
-      EnglishGameItem.find({ standard, isPublished: { $ne: false } }).lean(),
+      EnglishLesson.find({ standard, isPublished: { $ne: false } }).sort({ chapterNumber: 1 }).lean(),
+      VocabularyWord.find({ isPublished: { $ne: false } }).sort({ standard: 1, word: 1 }).lean(),
+      EnglishGameItem.find({ isPublished: { $ne: false } }).sort({ standard: 1, level: 1, id: 1 }).lean(),
     ]);
 
     const response: EnglishSyncResponse = {

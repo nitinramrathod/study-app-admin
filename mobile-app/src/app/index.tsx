@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, BackHandler, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
+import {
+  Animated,
+  BackHandler,
+  Easing,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +22,6 @@ import {
   Languages,
   Menu,
   Sparkles,
-  Trophy,
 } from 'lucide-react-native';
 import type { SubjectType } from '../../shared/contracts';
 import { HomeDrawerMenu } from '../components/HomeDrawerMenu';
@@ -33,6 +41,7 @@ export default function HomeScreen() {
     learnedVocabToday,
     cloudRank,
     soundEffectsEnabled,
+    backgroundMusicEnabled,
     speechEnabled,
     reminderFrequency,
     reminderSubject,
@@ -46,6 +55,7 @@ export default function HomeScreen() {
     setDailyWordTarget,
     setReminderConfig,
     setSoundEffectsEnabled,
+    setBackgroundMusicEnabled,
     setSpeechEnabled,
     syncAllNow,
   } = useAppStore();
@@ -79,6 +89,97 @@ export default function HomeScreen() {
 
   const [switcherWidth, setSwitcherWidth] = useState(0);
   const switcherSlide = useRef(new Animated.Value(activeSubject === 'ENGLISH' ? 1 : 0)).current;
+
+  // Distinct Play Games (energetic arcade) vs Study Room (calm floating glow) animations
+  const gameBounceAnim = useRef(new Animated.Value(0)).current;
+  const gameShineAnim = useRef(new Animated.Value(0)).current;
+  const gamePressScale = useRef(new Animated.Value(1)).current;
+
+  const studyFloatAnim = useRef(new Animated.Value(0)).current;
+  const studyGlowAnim = useRef(new Animated.Value(0)).current;
+  const studyPressScale = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    const gameBounceLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(gameBounceAnim, {
+          toValue: 1,
+          duration: 650,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(gameBounceAnim, {
+          toValue: 0,
+          duration: 650,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    const gameShineLoop = Animated.loop(
+      Animated.sequence([
+        Animated.delay(1400),
+        Animated.timing(gameShineAnim, {
+          toValue: 1,
+          duration: 900,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(gameShineAnim, {
+          toValue: 0,
+          duration: 0,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    const studyFloatLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(studyFloatAnim, {
+          toValue: 1,
+          duration: 1400,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(studyFloatAnim, {
+          toValue: 0,
+          duration: 1400,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    const studyGlowLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(studyGlowAnim, {
+          toValue: 1,
+          duration: 1300,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(studyGlowAnim, {
+          toValue: 0,
+          duration: 1300,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    gameBounceLoop.start();
+    gameShineLoop.start();
+    studyFloatLoop.start();
+    studyGlowLoop.start();
+
+    return () => {
+      gameBounceLoop.stop();
+      gameShineLoop.stop();
+      studyFloatLoop.stop();
+      studyGlowLoop.stop();
+    };
+  }, [gameBounceAnim, gameShineAnim, studyFloatAnim, studyGlowAnim]);
 
   useEffect(() => {
     Animated.spring(switcherSlide, {
@@ -148,6 +249,7 @@ export default function HomeScreen() {
       | '/english/games'
       | '/english/lessons'
       | '/english/vocab'
+      | '/english/revision'
       | '/english/abcd'
       | '/game/play?operation=MIXED&level=1&timer=1&daily=1'
   ) => {
@@ -290,62 +392,184 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        {/* PRIMARY FOCUS: Play Games & Study Room (Unified wording across Math & English) */}
-        <Pressable
-          onPress={() => navigateWithSound(isEnglishMode ? '/english/games' : '/game/setup')}
-          className="bg-emerald-500 border-2 border-emerald-300 border-b-4 border-b-emerald-800 rounded-3xl p-5 mb-3.5 flex-row items-center justify-between active:opacity-90"
-        >
-          <View className="flex-1 pr-3">
-            <View className="flex-row items-center gap-2 mb-1">
-              <View className="bg-slate-950/25 px-2.5 py-0.5 rounded-full">
-                <Text className="text-emerald-50 text-[10px] font-black uppercase tracking-wider">
-                  {isEnglishMode ? 'English Arena' : 'Math Arena'}
-                </Text>
-              </View>
-            </View>
-            <Text className="text-white text-2xl font-black">🎮 {t('playGames')}</Text>
-            <Text className="text-emerald-50 text-xs font-bold mt-1">
-              {isEnglishMode ? t('englishGamesDesc') : t('playMathDesc')}
-            </Text>
-          </View>
-          <View className="bg-emerald-700 border border-emerald-300/40 p-3.5 rounded-2xl items-center justify-center">
-            <Gamepad2 size={32} color="#ffffff" />
-          </View>
-        </Pressable>
+        {/* PRIMARY FOCUS: Play Games (Arcade Bounce + Shimmer) & Study Room (Gentle Floating Glow) */}
+        <Animated.View style={{ transform: [{ scale: gamePressScale }] }} className="mb-3.5">
+          <Pressable
+            onPressIn={() => {
+              Animated.spring(gamePressScale, {
+                toValue: 0.96,
+                useNativeDriver: true,
+              }).start();
+            }}
+            onPressOut={() => {
+              Animated.spring(gamePressScale, {
+                toValue: 1,
+                friction: 5,
+                useNativeDriver: true,
+              }).start();
+            }}
+            onPress={() => navigateWithSound(isEnglishMode ? '/english/games' : '/game/setup')}
+            className="relative overflow-hidden bg-emerald-500 border-2 border-emerald-300 border-b-4 border-b-emerald-800 rounded-3xl p-5 flex-row items-center justify-between"
+          >
+            {/* Moving Diagonal Arcade Shimmer */}
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                top: -20,
+                bottom: -20,
+                width: 72,
+                backgroundColor: 'rgba(255, 255, 255, 0.22)',
+                transform: [
+                  {
+                    translateX: gameShineAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [-140, 440],
+                    }),
+                  },
+                  { rotate: '22deg' },
+                ],
+              }}
+            />
 
-        <Pressable
-          onPress={() => navigateWithSound(isEnglishMode ? '/english/lessons' : '/study')}
-          className={`border-2 border-b-4 rounded-3xl p-5 mb-4 flex-row items-center justify-between active:opacity-90 ${
-            isEnglishMode
-              ? 'bg-violet-600 border-violet-300 border-b-violet-900'
-              : 'bg-indigo-600 border-indigo-300 border-b-indigo-900'
-          }`}
-        >
-          <View className="flex-1 pr-3">
-            <View className="flex-row items-center gap-2 mb-1">
-              <View className="bg-slate-950/25 px-2.5 py-0.5 rounded-full">
-                <Text className="text-white text-[10px] font-black uppercase tracking-wider">
-                  {isEnglishMode ? 'English Lessons' : 'Math Lessons'}
-                </Text>
+            <View className="flex-1 pr-3">
+              <View className="flex-row items-center gap-2 mb-1">
+                <View className="bg-slate-950/30 px-2.5 py-0.5 rounded-full">
+                  <Text className="text-emerald-50 text-[10px] font-black uppercase tracking-wider">
+                    {isEnglishMode ? 'English Arena' : 'Math Arena'}
+                  </Text>
+                </View>
+                <View className="bg-amber-300 px-2 py-0.5 rounded-full">
+                  <Text className="text-slate-950 text-[9px] font-black uppercase">
+                    ⚡ Play &amp; Win
+                  </Text>
+                </View>
               </View>
+              <Text className="text-white text-2xl font-black">🎮 {t('playGames')}</Text>
+              <Text className="text-emerald-50 text-xs font-bold mt-1">
+                {isEnglishMode ? t('englishGamesDesc') : t('playMathDesc')}
+              </Text>
             </View>
-            <Text className="text-white text-2xl font-black">📚 {t('studyRoom')}</Text>
-            <Text className="text-indigo-100 text-xs font-bold mt-1">
-              {isEnglishMode ? t('studyRoomEnglishDesc') : t('studyRoomDesc')}
-            </Text>
-          </View>
-          <View
-            className={`border border-white/25 p-3.5 rounded-2xl items-center justify-center ${
-              isEnglishMode ? 'bg-violet-800' : 'bg-indigo-800'
+
+            <Animated.View
+              style={{
+                transform: [
+                  {
+                    translateY: gameBounceAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0, -5],
+                    }),
+                  },
+                  {
+                    rotate: gameBounceAnim.interpolate({
+                      inputRange: [0, 0.5, 1],
+                      outputRange: ['-7deg', '7deg', '-7deg'],
+                    }),
+                  },
+                  {
+                    scale: gameBounceAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [1, 1.08],
+                    }),
+                  },
+                ],
+              }}
+              className="bg-emerald-700 border-2 border-amber-300/70 p-3.5 rounded-2xl items-center justify-center shadow-lg"
+            >
+              <Gamepad2 size={32} color="#fef08a" />
+            </Animated.View>
+          </Pressable>
+        </Animated.View>
+
+        <Animated.View style={{ transform: [{ scale: studyPressScale }] }} className="mb-4">
+          <Pressable
+            onPressIn={() => {
+              Animated.spring(studyPressScale, {
+                toValue: 0.97,
+                useNativeDriver: true,
+              }).start();
+            }}
+            onPressOut={() => {
+              Animated.spring(studyPressScale, {
+                toValue: 1,
+                friction: 6,
+                useNativeDriver: true,
+              }).start();
+            }}
+            onPress={() => navigateWithSound(isEnglishMode ? '/english/lessons' : '/study')}
+            className={`relative overflow-hidden border-2 border-b-4 rounded-3xl p-5 flex-row items-center justify-between ${
+              isEnglishMode
+                ? 'bg-violet-600 border-violet-300 border-b-violet-900'
+                : 'bg-indigo-600 border-indigo-300 border-b-indigo-900'
             }`}
           >
-            {isEnglishMode ? (
-              <BookA size={32} color="#ffffff" />
-            ) : (
-              <BookOpen size={32} color="#ffffff" />
-            )}
-          </View>
-        </Pressable>
+            <View className="flex-1 pr-3">
+              <View className="flex-row items-center gap-2 mb-1">
+                <View className="bg-slate-950/30 px-2.5 py-0.5 rounded-full">
+                  <Text className="text-white text-[10px] font-black uppercase tracking-wider">
+                    {isEnglishMode ? 'English Lessons' : 'Math Lessons'}
+                  </Text>
+                </View>
+                <View className="bg-sky-300/25 border border-sky-200/40 px-2 py-0.5 rounded-full">
+                  <Text className="text-sky-100 text-[9px] font-black uppercase">
+                    📖 Learn &amp; Read
+                  </Text>
+                </View>
+              </View>
+              <Text className="text-white text-2xl font-black">📚 {t('studyRoom')}</Text>
+              <Text className="text-indigo-100 text-xs font-bold mt-1">
+                {isEnglishMode ? t('studyRoomEnglishDesc') : t('studyRoomDesc')}
+              </Text>
+            </View>
+
+            <View className="relative items-center justify-center">
+              {/* Calm Breathing Halo */}
+              <Animated.View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  width: 68,
+                  height: 68,
+                  borderRadius: 24,
+                  backgroundColor: isEnglishMode ? '#e879f9' : '#38bdf8',
+                  opacity: studyGlowAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0.18, 0.45],
+                  }),
+                  transform: [
+                    {
+                      scale: studyGlowAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.95, 1.16],
+                      }),
+                    },
+                  ],
+                }}
+              />
+              <Animated.View
+                style={{
+                  transform: [
+                    {
+                      translateY: studyFloatAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [2, -4],
+                      }),
+                    },
+                  ],
+                }}
+                className={`border-2 border-white/35 p-3.5 rounded-2xl items-center justify-center ${
+                  isEnglishMode ? 'bg-violet-800' : 'bg-indigo-800'
+                }`}
+              >
+                {isEnglishMode ? (
+                  <BookA size={32} color="#ffffff" />
+                ) : (
+                  <BookOpen size={32} color="#ffffff" />
+                )}
+              </Animated.View>
+            </View>
+          </Pressable>
+        </Animated.View>
 
         {/* Daily Quest Card (Unified 2-Row Layout for Math & English) */}
         {!isEnglishMode ? (
@@ -361,7 +585,7 @@ export default function HomeScreen() {
               </Text>
               <View className="bg-sky-950 border border-sky-400/50 px-2.5 py-0.5 rounded-full shrink-0">
                 <Text className="text-sky-200 text-[10px] font-black">
-                  {t('standard', { num: activeProfile.standard })}
+                  Mixed Arena
                 </Text>
               </View>
             </View>
@@ -500,45 +724,24 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {/* Compact Progress Dashboard */}
-        <View className="flex-row gap-2.5 mb-4">
-          <View className="flex-1 bg-slate-900 border-2 border-amber-400/70 rounded-2xl py-2.5 px-2 items-center">
-            <View className="flex-row items-center gap-1">
-              <Trophy size={15} color="#fbbf24" />
-              <Text className="text-lg font-black text-white">{activeProfile.total_marks}</Text>
+        {isEnglishMode && (
+          <Pressable
+            onPress={() => navigateWithSound('/english/revision')}
+            className="bg-emerald-600 border-b-4 border-emerald-800 rounded-3xl p-4 mb-4 flex-row items-center justify-between active:opacity-90"
+          >
+            <View className="flex-1 pr-3">
+              <Text className="text-emerald-100 text-[10px] font-black uppercase tracking-wider">
+                Spoken Practice
+              </Text>
+              <Text className="text-white text-lg font-black mt-0.5">
+                🎤 Revision (Today • Yesterday • Custom)
+              </Text>
+              <Text className="text-emerald-100 text-[11px] font-semibold mt-0.5">
+                Say spelling &amp; meaning aloud • Does not affect score stats
+              </Text>
             </View>
-            <Text className="text-amber-200 text-[10px] font-bold text-center">
-              {t('totalMarks')}
-            </Text>
-          </View>
-
-          <View className="flex-1 bg-slate-900 border-2 border-sky-400/70 rounded-2xl py-2.5 px-2 items-center">
-            <View className="flex-row items-center gap-1">
-              <Sparkles size={15} color="#38bdf8" />
-              <Text className="text-lg font-black text-white">{activeProfile.study_points}</Text>
-            </View>
-            <Text className="text-sky-200 text-[10px] font-bold text-center">
-              {t('studyPoints')}
-            </Text>
-          </View>
-
-          <View className="flex-1 bg-slate-900 border-2 border-emerald-400/70 rounded-2xl py-2.5 px-2 items-center">
-            <View className="flex-row items-center gap-1">
-              <Gamepad2 size={15} color="#34d399" />
-              <Text className="text-lg font-black text-white">{activeProfile.games_played}</Text>
-            </View>
-            <Text className="text-emerald-200 text-[10px] font-bold text-center">
-              {t('gamesPlayed')}
-            </Text>
-          </View>
-        </View>
-
-        {cloudRank && (
-          <View className="bg-slate-900 border border-amber-400/70 rounded-2xl py-2 px-4 mb-4 items-center">
-            <Text className="text-xs font-extrabold text-amber-300">
-              🏆 {t('cloudRank', { rank: cloudRank.rank, total: cloudRank.totalInStandard })}
-            </Text>
-          </View>
+            <Text className="text-3xl">🔁</Text>
+          </Pressable>
         )}
 
         {/* Creative Draw & Progress History Row */}
@@ -578,12 +781,15 @@ export default function HomeScreen() {
         onClose={() => setMenuOpen(false)}
         isEnglishMode={isEnglishMode}
         activeProfile={activeProfile}
+        cloudRank={cloudRank}
         globalLanguage={globalLanguage}
         soundEffectsEnabled={soundEffectsEnabled}
+        backgroundMusicEnabled={backgroundMusicEnabled}
         speechEnabled={speechEnabled}
         reminderFrequency={reminderFrequency}
         reminderSubject={reminderSubject}
         onToggleSound={setSoundEffectsEnabled}
+        onToggleBackgroundMusic={(next) => void setBackgroundMusicEnabled(next)}
         onToggleSpeech={setSpeechEnabled}
         onChangeLanguage={setGlobalLanguage}
         onChangeDailyWordTarget={setDailyWordTarget}

@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import {
   Apple,
@@ -15,7 +16,6 @@ import {
   Flame,
   Gamepad2,
   Globe,
-  GraduationCap,
   Hash,
   Headphones,
   Languages,
@@ -220,8 +220,14 @@ export default function HomePage() {
       <header className="sticky top-0 z-30 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2.5 shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-sky-500 text-white flex items-center justify-center shadow-sm">
-              <GraduationCap className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 dark:border-slate-700 p-1 flex items-center justify-center shadow-sm overflow-hidden">
+              <Image
+                src="/app-icon.png"
+                alt="Math English Expert icon"
+                width={30}
+                height={30}
+                className="w-full h-full object-contain"
+              />
             </div>
             <div>
               <div className="text-sm sm:text-base font-black tracking-tight text-slate-900 dark:text-white leading-tight">
@@ -833,7 +839,15 @@ export default function HomePage() {
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-600 dark:text-slate-400">
           <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-200">
-            <GraduationCap className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+            <span className="w-5 h-5 rounded-md bg-white border border-slate-200 dark:border-slate-700 p-0.5 inline-flex items-center justify-center overflow-hidden">
+              <Image
+                src="/app-icon.png"
+                alt="Math English Expert icon"
+                width={16}
+                height={16}
+                className="w-full h-full object-contain"
+              />
+            </span>
             <span>Math English Expert · Bilingual Learning Platform (Standards 1–10)</span>
           </div>
           <div className="flex flex-wrap items-center gap-5 font-semibold">

@@ -1055,6 +1055,17 @@ export function generateQuestion(
       case 'DIV':
         raw = generateDivision(standard, level);
         break;
+      case 'SQUARE': {
+        const base = randInt(2, 12 + level * 6);
+        raw = {
+          prompt: { en: 'Calculate the square:', hi: 'वर्ग ज्ञात करें:' },
+          expression: `${base}²`,
+          correctAnswer: base * base,
+          explanation: { en: `${base} × ${base} = ${base * base}`, hi: `${base} × ${base} = ${base * base}` },
+          distractorCtx: { operation: 'MUL', operands: [base, base], customCandidates: [base * 2], allowNegative: false },
+        };
+        break;
+      }
       case 'SQRT':
         raw = generateSquareRoot(standard, level);
         break;

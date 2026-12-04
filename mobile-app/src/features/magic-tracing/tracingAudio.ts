@@ -1,5 +1,5 @@
-import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import type { LanguageCode } from '../../../shared/contracts';
+import { setBackgroundMusicScreenMuted } from '../../utils/backgroundMusic';
 import {
   playClickSound,
   playCorrectSound,
@@ -7,9 +7,6 @@ import {
   speakText,
   stopSpeech,
 } from '../../utils/soundEffects';
-
-let bgPlayer: AudioPlayer | null = null;
-let bgTimer: ReturnType<typeof setInterval> | null = null;
 
 export function playTraceTap(soundEnabled: boolean): void {
   playClickSound(soundEnabled);
@@ -37,35 +34,12 @@ export function stopTracingVoice(): void {
 }
 
 /**
- * Gentle background chime loop using bundled audio asset (no network required).
- * Controlled by mute/unmute toggle.
+ * Syncs Magic Tracing screen's local music mute toggle with the app's background music track.
  */
-export function startBackgroundMusic(muted: boolean, soundEnabled: boolean): void {
-  stopBackgroundMusic();
-  if (muted || !soundEnabled) return;
-  try {
-    if (!bgPlayer) {
-      bgPlayer = createAudioPlayer(require('../../../assets/sounds/click.wav'));
-      bgPlayer.volume = 0.08;
-    }
-    bgTimer = setInterval(() => {
-      try {
-        if (bgPlayer) {
-          void bgPlayer.seekTo(0);
-          bgPlayer.play();
-        }
-      } catch {
-        // Ignore
-      }
-    }, 3200);
-  } catch {
-    // Ignore audio errors
-  }
+export function startBackgroundMusic(muted: boolean, _soundEnabled: boolean): void {
+  setBackgroundMusicScreenMuted(muted);
 }
 
 export function stopBackgroundMusic(): void {
-  if (bgTimer) {
-    clearInterval(bgTimer);
-    bgTimer = null;
-  }
+  setBackgroundMusicScreenMuted(false);
 }
