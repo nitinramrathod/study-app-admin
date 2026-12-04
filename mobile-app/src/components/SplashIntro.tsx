@@ -7,7 +7,7 @@ interface SplashIntroProps {
   onFinish: () => void;
 }
 
-const APP_ICON = require('../../assets/icon.png');
+const APP_ICON = require('../../assets/favicon.png');
 
 interface FloatingTile {
   symbol: string;
@@ -226,8 +226,8 @@ export function SplashIntro({ onFinish }: SplashIntroProps) {
             }}
           />
 
-          <View className="w-28 h-28 rounded-[30px] bg-white border-4 border-amber-300 overflow-hidden shadow-2xl items-center justify-center">
-            <Image source={APP_ICON} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+          <View className="w-28 h-28 rounded-[30px] bg-white border-4 border-amber-300 overflow-hidden shadow-2xl items-center justify-center p-2">
+            <Image source={APP_ICON} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
           </View>
         </View>
 

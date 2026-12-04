@@ -34,7 +34,7 @@ import { playClickSound } from '../utils/soundEffects';
 import { AnimatedToggle } from './AnimatedToggle';
 import { AVATAR_EMOJIS } from './ProfilePopupModal';
 
-const APP_ICON = require('../../assets/icon.png');
+const APP_ICON = require('../../assets/favicon.png');
 
 interface HomeDrawerMenuProps {
   visible: boolean;
@@ -260,15 +260,21 @@ export function HomeDrawerMenu({
             }`}
           >
             <View className="flex-row items-center justify-between mb-3">
-              <View className="flex-row items-center">
-                <View className="w-8 h-8 rounded-xl bg-white border border-amber-300 overflow-hidden mr-2 items-center justify-center">
+              <View className="flex-row items-center flex-1 mr-2 min-w-0">
+                <View className="w-9 h-9 rounded-xl bg-white border border-amber-300 overflow-hidden mr-2.5 p-1 items-center justify-center shrink-0">
                   <Image
                     source={APP_ICON}
                     style={{ width: '100%', height: '100%' }}
-                    resizeMode="cover"
+                    resizeMode="contain"
                   />
                 </View>
-                <Text className="text-white text-xl font-black">Adventure Hub</Text>
+                <Text
+                  className="text-white text-lg font-black flex-1"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  Math English Expert
+                </Text>
               </View>
               <Pressable
                 onPress={() => {
@@ -783,11 +789,11 @@ export function HomeDrawerMenu({
             style={{ paddingBottom: Math.max(insets.bottom + 6, 12) }}
             className="px-4 pt-2.5 bg-slate-950/70 border-t border-slate-800 flex-row items-center justify-center gap-2"
           >
-            <View className="w-4 h-4 rounded overflow-hidden bg-white">
+            <View className="w-4 h-4 rounded overflow-hidden bg-white p-0.5">
               <Image
                 source={APP_ICON}
                 style={{ width: '100%', height: '100%' }}
-                resizeMode="cover"
+                resizeMode="contain"
               />
             </View>
             <Text className="text-slate-400 text-[11px] font-bold text-center">

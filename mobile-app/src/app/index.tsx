@@ -3,7 +3,6 @@ import {
   Animated,
   BackHandler,
   Easing,
-  Image,
   PanResponder,
   Pressable,
   ScrollView,
@@ -30,8 +29,6 @@ import { LeaveGameModal } from '../components/LeaveGameModal';
 import { AVATAR_EMOJIS, ProfilePopupModal } from '../components/ProfilePopupModal';
 import { useAppStore } from '../store/useAppStore';
 import { playClickSound } from '../utils/soundEffects';
-
-const APP_ICON = require('../../assets/icon.png');
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -265,31 +262,21 @@ export default function HomeScreen() {
       className={`flex-1 ${isEnglishMode ? 'bg-purple-950' : 'bg-sky-950'}`}
     >
       <ScrollView className="flex-1 px-5 pt-3" contentContainerStyle={{ paddingBottom: 36 }}>
-        {/* Top Bar: Left Menu Button + App Icon & Right Profile Pill (Solid Colors) */}
+        {/* Top Bar: Left Menu Button + Right Profile Pill (Solid Colors) */}
         <View className="flex-row items-center justify-between mb-3">
-          <View className="flex-row items-center gap-2.5">
-            <Pressable
-              onPress={() => {
-                playClickSound(soundEffectsEnabled);
-                setMenuOpen(true);
-              }}
-              className={`border-2 border-b-4 rounded-2xl p-2.5 active:scale-95 ${
-                isEnglishMode
-                  ? 'bg-fuchsia-400 border-fuchsia-200 border-b-fuchsia-600'
-                  : 'bg-amber-400 border-amber-200 border-b-amber-600'
-              }`}
-            >
-              <Menu size={22} color="#0f172a" />
-            </Pressable>
-
-            <View className="w-10 h-10 rounded-2xl bg-white border-2 border-amber-300 overflow-hidden shadow">
-              <Image
-                source={APP_ICON}
-                style={{ width: '100%', height: '100%' }}
-                resizeMode="cover"
-              />
-            </View>
-          </View>
+          <Pressable
+            onPress={() => {
+              playClickSound(soundEffectsEnabled);
+              setMenuOpen(true);
+            }}
+            className={`border-2 border-b-4 rounded-2xl p-2.5 active:scale-95 ${
+              isEnglishMode
+                ? 'bg-fuchsia-400 border-fuchsia-200 border-b-fuchsia-600'
+                : 'bg-amber-400 border-amber-200 border-b-amber-600'
+            }`}
+          >
+            <Menu size={22} color="#0f172a" />
+          </Pressable>
 
           <Pressable
             onPress={() => {
