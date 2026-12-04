@@ -207,6 +207,8 @@ export default function DailyVocabularyScreen() {
 
   const target = activeProfile.daily_word_target || 5;
   const doneCount = learnedVocabToday.length;
+  const dailyGoalDone = doneCount >= target;
+  const extraTodayCount = Math.max(0, doneCount - target);
   const totalLearnedCount = learnedWordsOrdered.length;
   const totalUnlearnedCount = unlearnedWords.length;
   const progressPct = Math.min(100, Math.round((doneCount / Math.max(1, target)) * 100));
@@ -238,12 +240,29 @@ export default function DailyVocabularyScreen() {
       >
         {/* Compact Daily English Practice Banner + Search Icon */}
         <View className="flex-row items-center gap-2 mb-2.5">
-          <View className="flex-1 bg-fuchsia-950 border border-fuchsia-500/70 rounded-2xl px-3.5 py-2.5">
+          <View
+            className={`flex-1 border rounded-2xl px-3.5 py-2.5 ${
+              dailyGoalDone
+                ? 'bg-emerald-950 border-emerald-400/80'
+                : 'bg-fuchsia-950 border-fuchsia-500/70'
+            }`}
+          >
             <View className="flex-row items-center justify-between">
               <View className="flex-row items-center gap-1.5 flex-1 pr-2">
-                <User size={11} color="#f0abfc" />
-                <Text className="text-fuchsia-200 font-extrabold text-[11px]" numberOfLines={1}>
-                  {activeProfile.name} • {t('dailyWordGoal', { done: doneCount, target })}
+                {dailyGoalDone ? (
+                  <CheckCircle2 size={13} color="#34d399" />
+                ) : (
+                  <User size={11} color="#f0abfc" />
+                )}
+                <Text
+                  className={`font-extrabold text-[11px] ${
+                    dailyGoalDone ? 'text-emerald-200' : 'text-fuchsia-200'
+                  }`}
+                  numberOfLines={1}
+                >
+                  {dailyGoalDone
+                    ? `${activeProfile.name} • Daily Vocabulary Complete (${doneCount}/${target})`
+                    : `${activeProfile.name} • ${t('dailyWordGoal', { done: doneCount, target })}`}
                 </Text>
               </View>
               <View className="flex-row items-center bg-amber-400 px-2 py-0.5 rounded-full">
@@ -253,6 +272,13 @@ export default function DailyVocabularyScreen() {
                 </Text>
               </View>
             </View>
+            {dailyGoalDone && (
+              <Text className="text-emerald-100/90 text-[10px] font-semibold mt-1">
+                {extraTodayCount > 0
+                  ? `🎉 Awesome! You learned +${extraTodayCount} extra ${extraTodayCount === 1 ? 'word' : 'words'} today — keep learning more!`
+                  : '🎉 You have completed your daily vocabulary! You can still learn extra words today.'}
+              </Text>
+            )}
             <View className="h-1.5 rounded-full bg-slate-900/80 overflow-hidden mt-2">
               <View
                 className="h-full rounded-full bg-emerald-400"

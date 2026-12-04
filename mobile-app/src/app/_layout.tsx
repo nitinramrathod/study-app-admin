@@ -20,7 +20,10 @@ export default function RootLayout() {
   const initialize = useAppStore((s) => s.initialize);
   const syncAllNow = useAppStore((s) => s.syncAllNow);
   const [splashDone, setSplashDone] = useState(false);
-  const [pendingRoute, setPendingRoute] = useState<string | null>(null);
+  const [pendingNotif, setPendingNotif] = useState<{
+    route: string;
+    subject: 'MATH' | 'ENGLISH';
+  } | null>(null);
   const handledNotificationIds = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -54,11 +57,16 @@ export default function RootLayout() {
       if (!response) return;
       const notifId = response.notification.request.identifier;
       if (handledNotificationIds.current.has(notifId)) return;
-      const route = response.notification.request.content.data?.route;
-      if (typeof route === 'string' && route.length > 0) {
-        handledNotificationIds.current.add(notifId);
-        setPendingRoute(route);
-      }
+      const data = response.notification.request.content.data as
+        | { route?: unknown; subject?: unknown }
+        | undefined;
+      const route = typeof data?.route === 'string' && data.route.length > 0 ? data.route : '/';
+      const subject: 'MATH' | 'ENGLISH' =
+        data?.subject === 'ENGLISH' || route.toLowerCase().includes('english')
+          ? 'ENGLISH'
+          : 'MATH';
+      handledNotificationIds.current.add(notifId);
+      setPendingNotif({ route: '/', subject });
     };
 
     Notifications.getLastNotificationResponseAsync()
@@ -69,16 +77,17 @@ export default function RootLayout() {
     return () => sub.remove();
   }, []);
 
-  // Navigate to the task screen once SQLite store & SplashIntro are ready and Stack is mounted
+  // Land on Home screen with the notification's specific tab selected once ready
   useEffect(() => {
-    if (!isReady || !splashDone || !pendingRoute) return;
-    const target = pendingRoute;
-    setPendingRoute(null);
+    if (!isReady || !splashDone || !pendingNotif) return;
+    const { subject } = pendingNotif;
+    setPendingNotif(null);
+    useAppStore.getState().setActiveSubject(subject);
     const timer = setTimeout(() => {
-      router.push(target as never);
+      router.replace('/' as never);
     }, 60);
     return () => clearTimeout(timer);
-  }, [isReady, pendingRoute, router, splashDone]);
+  }, [isReady, pendingNotif, router, splashDone]);
 
   if (!isReady || !splashDone) {
     return (

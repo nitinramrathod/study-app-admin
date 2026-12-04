@@ -1,6 +1,7 @@
+import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
-export default async function LegacyMathLevelsRedirectPage({
+async function RedirectInner({
   searchParams,
 }: {
   searchParams: Promise<{ gameType?: string }>;
@@ -10,5 +11,18 @@ export default async function LegacyMathLevelsRedirectPage({
     gameType
       ? `/admin/math/levels?gameType=${encodeURIComponent(gameType)}`
       : '/admin/math/levels'
+  );
+  return null;
+}
+
+export default function LegacyMathLevelsRedirectPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ gameType?: string }>;
+}) {
+  return (
+    <Suspense fallback={null}>
+      <RedirectInner searchParams={searchParams} />
+    </Suspense>
   );
 }

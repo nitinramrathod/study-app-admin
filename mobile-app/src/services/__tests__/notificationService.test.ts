@@ -33,10 +33,14 @@ describe('buildReminderPayloads', () => {
     expect(res[0].title).toContain('Daily Math Task');
     expect(res[0].body).toContain('Aarav');
     expect(res[0].body).toContain('daily');
+    expect(res[0].subject).toBe('MATH');
+    expect(res[0].route).toBe('/?subject=MATH');
     expect(res[1].title).toContain('Aarav');
     expect(res[1].title).toContain('Daily English Words');
     expect(res[1].body).toContain('3 of 5');
     expect(res[1].body).toContain('daily');
+    expect(res[1].subject).toBe('ENGLISH');
+    expect(res[1].route).toBe('/?subject=ENGLISH');
   });
 
   it('uses weekly task wording when frequency is WEEKLY', () => {

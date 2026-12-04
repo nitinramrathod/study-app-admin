@@ -621,52 +621,87 @@ export default function HomeScreen() {
             </View>
           </Pressable>
         ) : (
-          <Pressable
-            onPress={() => navigateWithSound('/english/vocab')}
-            className="bg-fuchsia-900 border-2 border-fuchsia-400 rounded-3xl p-4 mb-4 active:opacity-90"
-          >
-            <View className="flex-row items-center justify-between gap-2 mb-2">
-              <Text className="text-fuchsia-200 font-black text-sm flex-1">
-                🌟 {t('dailyEnglishPractice')}
-              </Text>
-              <View className="bg-amber-400 px-2.5 py-0.5 rounded-full shrink-0">
-                <Text className="text-slate-950 text-[10px] font-black">
-                  🔥 {t('streakBadge', { days: activeProfile.english_streak || 0 })}
-                </Text>
-              </View>
-            </View>
-
-            <View className="flex-row items-center justify-between gap-3">
-              <View className="flex-1">
-                <Text className="text-white font-bold text-xs">
-                  {t('dailyWordGoal', {
-                    done: learnedVocabToday.length,
-                    target: activeProfile.daily_word_target || 5,
-                  })}
-                </Text>
-                <View className="h-2 bg-fuchsia-950 rounded-full overflow-hidden mt-1.5">
-                  <View
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.round(
-                          (learnedVocabToday.length /
-                            Math.max(1, activeProfile.daily_word_target || 5)) *
-                            100
-                        )
-                      )}%`,
-                    }}
-                    className="h-full bg-amber-400 rounded-full"
-                  />
+          (() => {
+            const vocabTarget = activeProfile.daily_word_target || 5;
+            const vocabDone = learnedVocabToday.length;
+            const dailyEnglishDone = vocabDone >= vocabTarget;
+            const extraVocabCount = Math.max(0, vocabDone - vocabTarget);
+            return (
+              <Pressable
+                onPress={() => navigateWithSound('/english/vocab')}
+                className={`border-2 rounded-3xl p-4 mb-4 active:opacity-90 ${
+                  dailyEnglishDone
+                    ? 'bg-emerald-950 border-emerald-400'
+                    : 'bg-fuchsia-900 border-fuchsia-400'
+                }`}
+              >
+                <View className="flex-row items-center justify-between gap-2 mb-2">
+                  <Text
+                    className={`font-black text-sm flex-1 ${
+                      dailyEnglishDone ? 'text-emerald-200' : 'text-fuchsia-200'
+                    }`}
+                  >
+                    {dailyEnglishDone
+                      ? '🎉 Daily Vocabulary Completed!'
+                      : `🌟 ${t('dailyEnglishPractice')}`}
+                  </Text>
+                  <View className="bg-amber-400 px-2.5 py-0.5 rounded-full shrink-0">
+                    <Text className="text-slate-950 text-[10px] font-black">
+                      🔥 {t('streakBadge', { days: activeProfile.english_streak || 0 })}
+                    </Text>
+                  </View>
                 </View>
-              </View>
-              <View className="bg-fuchsia-500 border-b-2 border-fuchsia-700 px-3.5 py-2 rounded-2xl shrink-0">
-                <Text className="text-white font-extrabold text-xs">
-                  {t('practiceWordsNow')}
-                </Text>
-              </View>
-            </View>
-          </Pressable>
+
+                <View className="flex-row items-center justify-between gap-3">
+                  <View className="flex-1">
+                    <Text className="text-white font-bold text-xs">
+                      {dailyEnglishDone
+                        ? extraVocabCount > 0
+                          ? `${vocabDone}/${vocabTarget} learned today (+${extraVocabCount} extra) • Learn more!`
+                          : `You've completed today's ${vocabTarget} words! Tap to learn extra words.`
+                        : t('dailyWordGoal', {
+                            done: vocabDone,
+                            target: vocabTarget,
+                          })}
+                    </Text>
+                    <View
+                      className={`h-2 rounded-full overflow-hidden mt-1.5 ${
+                        dailyEnglishDone ? 'bg-emerald-900' : 'bg-fuchsia-950'
+                      }`}
+                    >
+                      <View
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.round((vocabDone / Math.max(1, vocabTarget)) * 100)
+                          )}%`,
+                        }}
+                        className={`h-full rounded-full ${
+                          dailyEnglishDone ? 'bg-emerald-400' : 'bg-amber-400'
+                        }`}
+                      />
+                    </View>
+                  </View>
+                  <View
+                    className={`px-3.5 py-2 rounded-2xl flex-row items-center shrink-0 border-b-2 ${
+                      dailyEnglishDone
+                        ? 'bg-emerald-600 border-emerald-800'
+                        : 'bg-fuchsia-500 border-fuchsia-700'
+                    }`}
+                  >
+                    {dailyEnglishDone && <CheckCircle2 size={14} color="#fff" />}
+                    <Text
+                      className={`font-extrabold text-xs text-white ${
+                        dailyEnglishDone ? 'ml-1' : ''
+                      }`}
+                    >
+                      {dailyEnglishDone ? 'Learn Extra' : t('practiceWordsNow')}
+                    </Text>
+                  </View>
+                </View>
+              </Pressable>
+            );
+          })()
         )}
 
         {/* Subject Quick Activities (2-Column Compact Tiles) */}

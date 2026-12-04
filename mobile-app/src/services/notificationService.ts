@@ -37,6 +37,7 @@ export interface ScheduledReminderPayload {
   title: string;
   body: string;
   route: string;
+  subject: 'MATH' | 'ENGLISH';
 }
 
 export function buildReminderPayloads(params: ReminderSyncParams): ScheduledReminderPayload[] {
@@ -65,7 +66,8 @@ export function buildReminderPayloads(params: ReminderSyncParams): ScheduledRemi
           : isWeekly
             ? `Hi ${safeName}! Complete your weekly 5-question Math task to reach your goal!`
             : `Hi ${safeName}! Complete your daily 5-question Math task to keep your streak!`,
-      route: '/game/play?operation=MIXED&level=1&timer=1&daily=1',
+      route: '/?subject=MATH',
+      subject: 'MATH',
     });
   }
 
@@ -94,7 +96,8 @@ export function buildReminderPayloads(params: ReminderSyncParams): ScheduledRemi
           : isWeekly
             ? `Hi ${safeName}! Complete your weekly English task — ${pendingWords} of ${targetWords} words left!`
             : `Hi ${safeName}! Complete your daily English task — ${pendingWords} of ${targetWords} words left today!`,
-      route: '/english/vocab',
+      route: '/?subject=ENGLISH',
+      subject: 'ENGLISH',
     });
   }
 
@@ -132,7 +135,7 @@ export async function syncReminderNotifications(params: ReminderSyncParams): Pro
         content: {
           title: item.title,
           body: item.body,
-          data: { route: item.route },
+          data: { route: item.route, subject: item.subject },
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,

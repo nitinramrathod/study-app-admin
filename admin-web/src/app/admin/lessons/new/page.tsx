@@ -1,10 +1,24 @@
+import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
-export default async function LegacyNewLessonRedirectPage({
+async function RedirectInner({
   searchParams,
 }: {
   searchParams: Promise<{ slug?: string }>;
 }) {
   const { slug } = await searchParams;
   redirect(slug ? `/admin/math/lessons/new?slug=${encodeURIComponent(slug)}` : '/admin/math/lessons/new');
+  return null;
+}
+
+export default function LegacyNewLessonRedirectPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ slug?: string }>;
+}) {
+  return (
+    <Suspense fallback={null}>
+      <RedirectInner searchParams={searchParams} />
+    </Suspense>
+  );
 }

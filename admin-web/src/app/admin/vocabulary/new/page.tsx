@@ -1,6 +1,7 @@
+import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 
-export default async function LegacyVocabularyNewRedirectPage({
+async function RedirectInner({
   searchParams,
 }: {
   searchParams: Promise<{ slug?: string }>;
@@ -10,5 +11,18 @@ export default async function LegacyVocabularyNewRedirectPage({
     slug
       ? `/admin/english/vocabulary/new?slug=${encodeURIComponent(slug)}`
       : '/admin/english/vocabulary/new'
+  );
+  return null;
+}
+
+export default function LegacyVocabularyNewRedirectPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ slug?: string }>;
+}) {
+  return (
+    <Suspense fallback={null}>
+      <RedirectInner searchParams={searchParams} />
+    </Suspense>
   );
 }
