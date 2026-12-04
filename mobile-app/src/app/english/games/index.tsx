@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Check, Flame, Play, Sparkles, Timer, Trophy, Zap } from 'lucide-react-native';
 import {
@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/contracts';
 import { AnimatedToggle } from '../../../components/AnimatedToggle';
 import { AVATAR_EMOJIS } from '../../../components/ProfilePopupModal';
+import { getEnglishGameProgressSummary } from '../../../db/database';
 import { useAppStore } from '../../../store/useAppStore';
 import { playClickSound } from '../../../utils/soundEffects';
 
@@ -71,6 +72,23 @@ export default function EnglishGamesSetupScreen() {
 
   const [gameType, setGameType] = useState<EnglishGameType>('MISSING_WORD');
   const [timerEnabled, setTimerEnabled] = useState(true);
+  const [progressSummary, setProgressSummary] = useState<
+    Record<EnglishGameType, { completed: number; totalDb: number }>
+  >({
+    MISSING_WORD: { completed: 0, totalDb: 0 },
+    SPELLING_MASTER: { completed: 0, totalDb: 0 },
+    MEANING_MATCH: { completed: 0, totalDb: 0 },
+    IMAGE_GUESS: { completed: 0, totalDb: 0 },
+  });
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!activeProfile?.id) return;
+      getEnglishGameProgressSummary(activeProfile.id)
+        .then(setProgressSummary)
+        .catch(() => {});
+    }, [activeProfile?.id])
+  );
 
   const floatAnim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -208,6 +226,23 @@ export default function EnglishGamesSetupScreen() {
               >
                 {g.desc}
               </Text>
+              {(progressSummary[g.key].totalDb > 0 || progressSummary[g.key].completed > 0) && (
+                <View
+                  className={`mt-1.5 px-2.5 py-0.5 rounded-full ${
+                    selected ? 'bg-slate-950/35' : 'bg-slate-800'
+                  }`}
+                >
+                  <Text
+                    className={`text-[10px] font-extrabold ${
+                      selected ? 'text-amber-200' : 'text-sky-300'
+                    }`}
+                  >
+                    {progressSummary[g.key].totalDb > 0
+                      ? `${progressSummary[g.key].completed} / ${progressSummary[g.key].totalDb} done`
+                      : `${progressSummary[g.key].completed} done`}
+                  </Text>
+                </View>
+              )}
             </Pressable>
           );
         })}

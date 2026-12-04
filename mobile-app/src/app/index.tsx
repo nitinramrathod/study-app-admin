@@ -249,6 +249,7 @@ export default function HomeScreen() {
       | '/english/games'
       | '/english/lessons'
       | '/english/vocab'
+      | '/english/revision'
       | '/english/abcd'
       | '/game/play?operation=MIXED&level=1&timer=1&daily=1'
   ) => {
@@ -721,6 +722,26 @@ export default function HomeScreen() {
               </Text>
             </Pressable>
           </View>
+        )}
+
+        {isEnglishMode && (
+          <Pressable
+            onPress={() => navigateWithSound('/english/revision')}
+            className="bg-emerald-600 border-b-4 border-emerald-800 rounded-3xl p-4 mb-4 flex-row items-center justify-between active:opacity-90"
+          >
+            <View className="flex-1 pr-3">
+              <Text className="text-emerald-100 text-[10px] font-black uppercase tracking-wider">
+                Spoken Practice
+              </Text>
+              <Text className="text-white text-lg font-black mt-0.5">
+                🎤 Revision (Today • Yesterday • Custom)
+              </Text>
+              <Text className="text-emerald-100 text-[11px] font-semibold mt-0.5">
+                Say spelling &amp; meaning aloud • Does not affect score stats
+              </Text>
+            </View>
+            <Text className="text-3xl">🔁</Text>
+          </Pressable>
         )}
 
         {/* Creative Draw & Progress History Row */}

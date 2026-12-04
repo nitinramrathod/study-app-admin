@@ -236,6 +236,16 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
       payload_json TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS english_question_progress (
+      id TEXT PRIMARY KEY NOT NULL,
+      profile_id TEXT NOT NULL,
+      game_type TEXT NOT NULL,
+      question_key TEXT NOT NULL,
+      completed_at TEXT NOT NULL,
+      UNIQUE(profile_id, game_type, question_key),
+      FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS activity_history (
       id TEXT PRIMARY KEY NOT NULL,
       profile_id TEXT NOT NULL,
@@ -741,29 +751,61 @@ export async function upsertCloudVocabulary(words: VocabularyWordPayload[]): Pro
   }
 }
 
-export async function getVocabularyForStandard(
-  standard: StandardNumber,
-  limit = 20
+export async function getAllVocabularyWords(
+  preferredStandard?: StandardNumber
 ): Promise<VocabularyWordPayload[]> {
   const db = await getDatabase();
-  // Prioritize exact standard words, then nearby standards so daily target is always filled
   const rows = await db.getAllAsync<{
     standard: number;
     source: LessonSource;
     version: number;
     payload_json: string;
   }>(
-    `SELECT standard, source, version, payload_json
-     FROM vocabulary_words
-     ORDER BY ABS(standard - ?) ASC, slug ASC
-     LIMIT ?`,
-    [standard, limit]
+    preferredStandard
+      ? `SELECT standard, source, version, payload_json
+         FROM vocabulary_words
+         ORDER BY CASE WHEN standard = ? THEN 0 ELSE 1 END, standard ASC, slug ASC`
+      : `SELECT standard, source, version, payload_json
+         FROM vocabulary_words
+         ORDER BY standard ASC, slug ASC`,
+    preferredStandard ? [preferredStandard] : []
   );
   return rows.map((r) => ({
     ...(JSON.parse(r.payload_json) as VocabularyWordPayload),
     source: r.source,
     version: r.version,
   }));
+}
+
+export async function getVocabularyForStandard(
+  standard: StandardNumber,
+  limit = 500
+): Promise<VocabularyWordPayload[]> {
+  const all = await getAllVocabularyWords(standard);
+  return all.slice(0, limit);
+}
+
+export interface LearnedVocabEntry {
+  word_slug: string;
+  learned_date: string;
+  learned_at: string;
+}
+
+export async function getLearnedVocabEntries(profileId: string): Promise<LearnedVocabEntry[]> {
+  const db = await getDatabase();
+  return db.getAllAsync<LearnedVocabEntry>(
+    `SELECT word_slug, MAX(learned_date) AS learned_date, MAX(learned_at) AS learned_at
+     FROM daily_vocab_progress
+     WHERE profile_id = ?
+     GROUP BY word_slug
+     ORDER BY learned_at DESC`,
+    [profileId]
+  );
+}
+
+export async function getAllLearnedVocabSlugs(profileId: string): Promise<string[]> {
+  const entries = await getLearnedVocabEntries(profileId);
+  return entries.map((e) => e.word_slug);
 }
 
 export async function getLearnedVocabSlugsToday(profileId: string): Promise<string[]> {
@@ -1040,6 +1082,37 @@ export async function replaceCloudEnglishLessonsForStandard(
   }
 }
 
+export async function replaceAllCloudVocabulary(
+  words: VocabularyWordPayload[]
+): Promise<void> {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("DELETE FROM vocabulary_words WHERE source = 'CLOUD_OTA'");
+    if (words.length === 0) return;
+    const stmt = await db.prepareAsync(
+      `INSERT INTO vocabulary_words (slug, standard, source, version, payload_json)
+       VALUES (?, ?, 'CLOUD_OTA', ?, ?)
+       ON CONFLICT(slug) DO UPDATE SET
+         standard = excluded.standard,
+         source = 'CLOUD_OTA',
+         version = excluded.version,
+         payload_json = excluded.payload_json`
+    );
+    try {
+      for (const w of words) {
+        await stmt.executeAsync([
+          w.slug,
+          w.standard,
+          w.version ?? 1,
+          JSON.stringify({ ...w, source: 'CLOUD_OTA' }),
+        ]);
+      }
+    } finally {
+      await stmt.finalizeAsync();
+    }
+  });
+}
+
 export async function replaceCloudVocabularyForStandard(
   standard: StandardNumber,
   words: VocabularyWordPayload[]
@@ -1052,6 +1125,38 @@ export async function replaceCloudVocabularyForStandard(
   if (words.length > 0) {
     await upsertCloudVocabulary(words);
   }
+}
+
+export async function replaceAllCloudEnglishGames(
+  items: EnglishGameQuestionPayload[]
+): Promise<void> {
+  const db = await getDatabase();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM cloud_english_games');
+    if (items.length === 0) return;
+    const stmt = await db.prepareAsync(
+      `INSERT INTO cloud_english_games (id, standard, level, game_type, payload_json)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         standard = excluded.standard,
+         level = excluded.level,
+         game_type = excluded.game_type,
+         payload_json = excluded.payload_json`
+    );
+    try {
+      for (const item of items) {
+        await stmt.executeAsync([
+          item.id,
+          item.standard,
+          item.level,
+          item.gameType,
+          JSON.stringify({ ...item, source: 'CLOUD_OTA' }),
+        ]);
+      }
+    } finally {
+      await stmt.finalizeAsync();
+    }
+  });
 }
 
 export async function replaceCloudEnglishGamesForStandard(
@@ -1091,6 +1196,91 @@ export async function getCloudEnglishGames(
     [standard, level, gameType]
   );
   return rows.map((r) => JSON.parse(r.payload_json) as EnglishGameQuestionPayload);
+}
+
+export async function getCloudEnglishGamesForGame(
+  gameType: EnglishGameType,
+  preferredStandard?: StandardNumber
+): Promise<EnglishGameQuestionPayload[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ payload_json: string }>(
+    preferredStandard
+      ? `SELECT payload_json FROM cloud_english_games
+         WHERE game_type = ?
+         ORDER BY CASE WHEN standard = ? THEN 0 ELSE 1 END, standard ASC, level ASC, id ASC`
+      : `SELECT payload_json FROM cloud_english_games
+         WHERE game_type = ?
+         ORDER BY standard ASC, level ASC, id ASC`,
+    preferredStandard ? [gameType, preferredStandard] : [gameType]
+  );
+  return rows.map((r) => JSON.parse(r.payload_json) as EnglishGameQuestionPayload);
+}
+
+export async function getCompletedEnglishQuestionKeys(
+  profileId: string,
+  gameType: EnglishGameType
+): Promise<string[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ question_key: string }>(
+    'SELECT question_key FROM english_question_progress WHERE profile_id = ? AND game_type = ?',
+    [profileId, gameType]
+  );
+  return rows.map((r) => r.question_key);
+}
+
+export async function markEnglishQuestionsCompleted(
+  profileId: string,
+  gameType: EnglishGameType,
+  questionKeys: string[]
+): Promise<void> {
+  if (questionKeys.length === 0) return;
+  const db = await getDatabase();
+  const now = new Date().toISOString();
+  await db.withTransactionAsync(async () => {
+    const stmt = await db.prepareAsync(
+      `INSERT INTO english_question_progress (id, profile_id, game_type, question_key, completed_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(profile_id, game_type, question_key) DO UPDATE SET
+         completed_at = excluded.completed_at`
+    );
+    try {
+      for (const key of questionKeys) {
+        const id = `eqp_${profileId}_${gameType}_${key}`.slice(0, 120);
+        await stmt.executeAsync([id, profileId, gameType, key, now]);
+      }
+    } finally {
+      await stmt.finalizeAsync();
+    }
+  });
+}
+
+export async function getEnglishGameProgressSummary(
+  profileId: string
+): Promise<Record<EnglishGameType, { completed: number; totalDb: number }>> {
+  const db = await getDatabase();
+  const [totalRows, doneRows] = await Promise.all([
+    db.getAllAsync<{ game_type: EnglishGameType; cnt: number }>(
+      'SELECT game_type, COUNT(*) as cnt FROM cloud_english_games GROUP BY game_type'
+    ),
+    db.getAllAsync<{ game_type: EnglishGameType; cnt: number }>(
+      'SELECT game_type, COUNT(*) as cnt FROM english_question_progress WHERE profile_id = ? GROUP BY game_type',
+      [profileId]
+    ),
+  ]);
+
+  const summary: Record<EnglishGameType, { completed: number; totalDb: number }> = {
+    MISSING_WORD: { completed: 0, totalDb: 0 },
+    SPELLING_MASTER: { completed: 0, totalDb: 0 },
+    MEANING_MATCH: { completed: 0, totalDb: 0 },
+    IMAGE_GUESS: { completed: 0, totalDb: 0 },
+  };
+  for (const r of totalRows) {
+    if (summary[r.game_type]) summary[r.game_type].totalDb = Number(r.cnt) || 0;
+  }
+  for (const r of doneRows) {
+    if (summary[r.game_type]) summary[r.game_type].completed = Number(r.cnt) || 0;
+  }
+  return summary;
 }
 
 // ============================================================================

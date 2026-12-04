@@ -13,11 +13,11 @@ import {
   getUnsyncedMathLevelProgress,
   markMathLevelProgressSynced,
   markProfileSynced,
-  replaceCloudEnglishGamesForStandard,
+  replaceAllCloudEnglishGames,
+  replaceAllCloudVocabulary,
   replaceCloudEnglishLessonsForStandard,
   replaceCloudMathLevelConfigs,
   replaceCloudStudyLessonsForStandard,
-  replaceCloudVocabularyForStandard,
   type ProfileRecord,
 } from '../db/database';
 
@@ -104,7 +104,9 @@ export async function syncEnglishDataInBackground(standard: StandardNumber): Pro
   try {
     const baseUrl = await getApiBaseUrlDb();
     const res = await fetchWithTimeout(
-      `${baseUrl}/api/v1/english/sync?standard=${standard}`
+      `${baseUrl}/api/v1/english/sync?standard=${standard}`,
+      {},
+      25000
     );
     if (!res.ok) return false;
     const data = (await res.json()) as EnglishSyncResponse;
@@ -115,12 +117,10 @@ export async function syncEnglishDataInBackground(standard: StandardNumber): Pro
         standard,
         Array.isArray(data.lessons) ? data.lessons : []
       ),
-      replaceCloudVocabularyForStandard(
-        standard,
+      replaceAllCloudVocabulary(
         Array.isArray(data.vocabulary) ? data.vocabulary : []
       ),
-      replaceCloudEnglishGamesForStandard(
-        standard,
+      replaceAllCloudEnglishGames(
         Array.isArray(data.gameQuestions) ? data.gameQuestions : []
       ),
     ]);

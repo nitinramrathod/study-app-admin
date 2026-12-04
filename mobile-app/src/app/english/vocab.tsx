@@ -1,31 +1,42 @@
-import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated,
+  Modal,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
+  BookOpen,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Flame,
+  RotateCcw,
   Search,
+  Sparkles,
+  User,
   Volume2,
+  X,
 } from 'lucide-react-native';
-import {
-  DictionaryResultSkeleton,
-  VocabCardSkeleton,
-} from '../../components/SkeletonLoaders';
+import type { VocabularyWordPayload } from '../../../shared/contracts';
+import { VocabCardSkeleton } from '../../components/SkeletonLoaders';
 import { useAppStore } from '../../store/useAppStore';
 import { playClickSound, playCorrectSound, speakText } from '../../utils/soundEffects';
 
-interface FreeDictResult {
-  word: string;
-  phonetic?: string;
-  partOfSpeech: string;
-  definition: string;
-  example?: string;
-}
+type VocabTab = 'DAILY' | 'LEARNED';
+const SWIPE_THRESHOLD = 65;
 
 export default function DailyVocabularyScreen() {
+  const router = useRouter();
   const { t } = useTranslation();
   const {
     activeProfile,
@@ -33,275 +44,813 @@ export default function DailyVocabularyScreen() {
     isLoadingEnglishData,
     isSyncingEnglishData,
     learnedVocabToday,
+    learnedVocabEntries,
     soundEffectsEnabled,
     loadEnglishData,
     learnVocabWord,
   } = useAppStore();
 
+  const [activeTab, setActiveTab] = useState<VocabTab>('DAILY');
   const [wordIndex, setWordIndex] = useState(0);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [dictLoading, setDictLoading] = useState(false);
-  const [dictResult, setDictResult] = useState<FreeDictResult | null>(null);
-  const [dictError, setDictError] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [systemSearch, setSystemSearch] = useState('');
+  const [selectedSearchWord, setSelectedSearchWord] = useState<VocabularyWordPayload | null>(null);
+  const [learnedSearch, setLearnedSearch] = useState('');
+  const [expandedLearnedSlug, setExpandedLearnedSlug] = useState<string | null>(null);
+
+  const cardTranslateX = useRef(new Animated.Value(0)).current;
+  const isAnimatingRef = useRef(false);
 
   useEffect(() => {
     loadEnglishData();
-  }, [loadEnglishData]);
+  }, [loadEnglishData, activeProfile?.id]);
+
+  const wordBySlug = useMemo(() => {
+    const map = new Map<string, VocabularyWordPayload>();
+    for (const w of dailyVocabWords) {
+      map.set(w.slug, w);
+    }
+    return map;
+  }, [dailyVocabWords]);
+
+  const learnedTodaySet = useMemo(() => new Set(learnedVocabToday), [learnedVocabToday]);
+  const learnedAllSet = useMemo(
+    () => new Set(learnedVocabEntries.map((e) => e.word_slug)),
+    [learnedVocabEntries]
+  );
+
+  // Latest learned words appear first (learnedVocabEntries is ordered by learned_at DESC)
+  const learnedWordsOrdered = useMemo(() => {
+    const list: VocabularyWordPayload[] = [];
+    for (const entry of learnedVocabEntries) {
+      const wordObj = wordBySlug.get(entry.word_slug);
+      if (wordObj) list.push(wordObj);
+    }
+    return list;
+  }, [learnedVocabEntries, wordBySlug]);
+
+  const unlearnedWords = useMemo(
+    () => dailyVocabWords.filter((w) => !learnedAllSet.has(w.slug)),
+    [dailyVocabWords, learnedAllSet]
+  );
+
+  const systemSearchMatches = useMemo(() => {
+    const q = systemSearch.trim().toLowerCase();
+    if (!q) return [];
+    return dailyVocabWords
+      .filter(
+        (w) =>
+          w.word.toLowerCase().includes(q) ||
+          w.hindiMeaning.toLowerCase().includes(q) ||
+          w.partOfSpeech.toLowerCase().includes(q) ||
+          w.examples.some(
+            (ex) => ex.en.toLowerCase().includes(q) || ex.hi.toLowerCase().includes(q)
+          )
+      )
+      .slice(0, 12);
+  }, [dailyVocabWords, systemSearch]);
+
+  const filteredLearnedWords = useMemo(() => {
+    const q = learnedSearch.trim().toLowerCase();
+    if (!q) return learnedWordsOrdered;
+    return learnedWordsOrdered.filter(
+      (w) =>
+        w.word.toLowerCase().includes(q) ||
+        w.hindiMeaning.toLowerCase().includes(q) ||
+        w.partOfSpeech.toLowerCase().includes(q)
+    );
+  }, [learnedWordsOrdered, learnedSearch]);
+
+  const safeIndex =
+    unlearnedWords.length > 0 ? Math.min(wordIndex, unlearnedWords.length - 1) : 0;
+  const currentWord = unlearnedWords[safeIndex];
+
+  const animateWordChange = useCallback(
+    (nextIndex: number, direction: 'NEXT' | 'PREV') => {
+      if (isAnimatingRef.current) return;
+      isAnimatingRef.current = true;
+      const outX = direction === 'NEXT' ? -300 : 300;
+      const inX = direction === 'NEXT' ? 240 : -240;
+
+      Animated.timing(cardTranslateX, {
+        toValue: outX,
+        duration: 150,
+        useNativeDriver: true,
+      }).start(() => {
+        setWordIndex(nextIndex);
+        cardTranslateX.setValue(inX);
+        Animated.spring(cardTranslateX, {
+          toValue: 0,
+          friction: 7,
+          tension: 75,
+          useNativeDriver: true,
+        }).start(() => {
+          isAnimatingRef.current = false;
+        });
+      });
+    },
+    [cardTranslateX]
+  );
+
+  const swipeRef = useRef({
+    safeIndex,
+    total: unlearnedWords.length,
+    soundEnabled: soundEffectsEnabled,
+    animateWordChange,
+  });
+  swipeRef.current = {
+    safeIndex,
+    total: unlearnedWords.length,
+    soundEnabled: soundEffectsEnabled,
+    animateWordChange,
+  };
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gesture) =>
+        Math.abs(gesture.dx) > 14 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.35,
+      onPanResponderMove: (_, gesture) => {
+        if (!isAnimatingRef.current) {
+          cardTranslateX.setValue(gesture.dx);
+        }
+      },
+      onPanResponderRelease: (_, gesture) => {
+        const { safeIndex: idx, total, soundEnabled, animateWordChange: go } = swipeRef.current;
+        const swipedLeft = gesture.dx < -SWIPE_THRESHOLD || gesture.vx < -0.5;
+        const swipedRight = gesture.dx > SWIPE_THRESHOLD || gesture.vx > 0.5;
+
+        if (swipedLeft && idx < total - 1) {
+          playClickSound(soundEnabled);
+          go(idx + 1, 'NEXT');
+        } else if (swipedRight && idx > 0) {
+          playClickSound(soundEnabled);
+          go(idx - 1, 'PREV');
+        } else {
+          Animated.spring(cardTranslateX, {
+            toValue: 0,
+            friction: 6,
+            useNativeDriver: true,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(cardTranslateX, {
+          toValue: 0,
+          friction: 6,
+          useNativeDriver: true,
+        }).start();
+      },
+    })
+  ).current;
 
   if (!activeProfile) return null;
 
   const target = activeProfile.daily_word_target || 5;
   const doneCount = learnedVocabToday.length;
-  const totalAvailable = dailyVocabWords.length;
-  const safeIndex = totalAvailable > 0 ? Math.min(wordIndex, totalAvailable - 1) : 0;
-  const currentWord = dailyVocabWords[safeIndex];
+  const totalLearnedCount = learnedWordsOrdered.length;
+  const totalUnlearnedCount = unlearnedWords.length;
+  const progressPct = Math.min(100, Math.round((doneCount / Math.max(1, target)) * 100));
 
-  const handleDictionaryLookup = async () => {
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) return;
-    playClickSound(soundEffectsEnabled);
-    setDictLoading(true);
-    setDictError('');
-    setDictResult(null);
-    try {
-      const res = await fetch(
-        `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(query)}`
-      );
-      if (!res.ok) {
-        setDictError('Word not found in dictionary.');
-        return;
-      }
-      const data = await res.json();
-      const first = data?.[0];
-      const meaning = first?.meanings?.[0];
-      const def = meaning?.definitions?.[0];
-      if (!first || !def) {
-        setDictError('No definition available.');
-        return;
-      }
-      setDictResult({
-        word: first.word,
-        phonetic: first.phonetic || first.phonetics?.find((p: { text?: string }) => p.text)?.text,
-        partOfSpeech: meaning.partOfSpeech || 'word',
-        definition: def.definition,
-        example: def.example,
-      });
-    } catch {
-      setDictError('Dictionary requires internet connection.');
-    } finally {
-      setDictLoading(false);
+  const handleMarkLearned = async (w: VocabularyWordPayload) => {
+    const awarded = await learnVocabWord(w.slug, w.word, w.standard);
+    if (awarded) {
+      playCorrectSound(soundEffectsEnabled);
     }
   };
 
+  const cardRotate = cardTranslateX.interpolate({
+    inputRange: [-220, 0, 220],
+    outputRange: ['-4deg', '0deg', '4deg'],
+    extrapolate: 'clamp',
+  });
+
+  const cardOpacity = cardTranslateX.interpolate({
+    inputRange: [-280, 0, 280],
+    outputRange: [0.55, 1, 0.55],
+    extrapolate: 'clamp',
+  });
+
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} className="flex-1 bg-slate-950">
-      <ScrollView className="flex-1 bg-slate-950 px-5 pt-4" contentContainerStyle={{ paddingBottom: 40 }}>
-      {/* Daily Target Progress & Streak Header */}
-      <View className="bg-fuchsia-950 border border-fuchsia-500 rounded-3xl p-4 mb-4 flex-row items-center justify-between">
-        <View>
-          <Text className="text-fuchsia-200 font-extrabold text-sm">
-            {t('dailyEnglishPractice')}
-          </Text>
-          <Text className="text-white font-black text-xl mt-0.5">
-            {t('dailyWordGoal', { done: doneCount, target })}
-          </Text>
-        </View>
-        <View className="flex-row items-center bg-amber-400 px-3 py-1.5 rounded-full">
-          <Flame size={16} color="#0f172a" />
-          <Text className="text-slate-950 font-extrabold text-xs ml-1">
-            {t('streakBadge', { days: activeProfile.english_streak || 0 })}
-          </Text>
-        </View>
-      </View>
+      <ScrollView
+        className="flex-1 bg-slate-950 px-4 pt-2.5"
+        contentContainerStyle={{ paddingBottom: 36 }}
+      >
+        {/* Compact Daily English Practice Banner + Search Icon */}
+        <View className="flex-row items-center gap-2 mb-2.5">
+          <View className="flex-1 bg-fuchsia-950 border border-fuchsia-500/70 rounded-2xl px-3.5 py-2.5">
+            <View className="flex-row items-center justify-between">
+              <View className="flex-row items-center gap-1.5 flex-1 pr-2">
+                <User size={11} color="#f0abfc" />
+                <Text className="text-fuchsia-200 font-extrabold text-[11px]" numberOfLines={1}>
+                  {activeProfile.name} • {t('dailyWordGoal', { done: doneCount, target })}
+                </Text>
+              </View>
+              <View className="flex-row items-center bg-amber-400 px-2 py-0.5 rounded-full">
+                <Flame size={11} color="#0f172a" />
+                <Text className="text-slate-950 font-black text-[10px] ml-0.5">
+                  {activeProfile.english_streak || 0}d
+                </Text>
+              </View>
+            </View>
+            <View className="h-1.5 rounded-full bg-slate-900/80 overflow-hidden mt-2">
+              <View
+                className="h-full rounded-full bg-emerald-400"
+                style={{ width: `${progressPct}%` }}
+              />
+            </View>
+          </View>
 
-      {/* Free Dictionary Lookup Bar */}
-      <View className="bg-slate-900 border border-slate-700 rounded-2xl p-3 mb-5">
-        <Text className="text-sky-300 font-bold text-xs mb-2">
-          🔍 Free English Dictionary (Lookup Any Word)
-        </Text>
-        <View className="flex-row gap-2">
-          <TextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            onSubmitEditing={handleDictionaryLookup}
-            placeholder="Type any English word..."
-            placeholderTextColor="#64748b"
-            className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs"
-          />
           <Pressable
-            onPress={handleDictionaryLookup}
-            className="bg-sky-600 px-3.5 py-2 rounded-xl flex-row items-center justify-center"
+            onPress={() => {
+              playClickSound(soundEffectsEnabled);
+              setSearchOpen((prev) => {
+                if (prev) setSystemSearch('');
+                return !prev;
+              });
+            }}
+            accessibilityLabel="Search words in app"
+            className={`w-12 h-12 rounded-2xl border items-center justify-center active:scale-95 ${
+              searchOpen
+                ? 'bg-sky-600 border-sky-300'
+                : 'bg-slate-900 border-slate-700'
+            }`}
           >
-            <Search size={15} color="#fff" />
-            <Text className="text-white font-bold text-xs ml-1">Search</Text>
+            {searchOpen ? (
+              <X size={19} color="#ffffff" />
+            ) : (
+              <Search size={19} color="#38bdf8" />
+            )}
           </Pressable>
         </View>
 
-        {dictLoading && <DictionaryResultSkeleton />}
-        {dictError ? <Text className="text-rose-400 text-xs mt-2">{dictError}</Text> : null}
-        {dictResult && (
-          <View className="mt-3 bg-slate-950 border border-sky-500/40 rounded-2xl p-3.5">
-            <View className="flex-row items-center justify-between mb-1">
-              <Text className="text-white font-black text-lg capitalize">
-                {dictResult.word}{' '}
-                <Text className="text-sky-400 text-xs font-bold">({dictResult.partOfSpeech})</Text>
-              </Text>
-              <Pressable
-                onPress={() => speakText(`${dictResult.word}. ${dictResult.definition}`, 'en')}
-                className="bg-sky-600/30 p-2 rounded-xl"
-              >
-                <Volume2 size={16} color="#38bdf8" />
-              </Pressable>
+        {/* Expandable In-System Word Search (Opened via Search Icon) */}
+        {searchOpen && (
+          <View className="bg-slate-900 border border-sky-500/40 rounded-2xl p-3 mb-2.5">
+            <View className="flex-row items-center bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+              <Search size={14} color="#38bdf8" />
+              <TextInput
+                autoFocus
+                value={systemSearch}
+                onChangeText={setSystemSearch}
+                placeholder="Search words in app (English, Hindi meaning, examples)..."
+                placeholderTextColor="#64748b"
+                className="flex-1 text-white text-xs ml-2"
+              />
+              {systemSearch.length > 0 && (
+                <Pressable
+                  onPress={() => {
+                    playClickSound(soundEffectsEnabled);
+                    setSystemSearch('');
+                  }}
+                >
+                  <X size={14} color="#94a3b8" />
+                </Pressable>
+              )}
             </View>
-            {dictResult.phonetic && (
-              <Text className="text-slate-400 text-xs mb-1.5">{dictResult.phonetic}</Text>
-            )}
-            <Text className="text-slate-200 text-xs leading-5">{dictResult.definition}</Text>
-            {dictResult.example && (
-              <Text className="text-amber-300 text-xs mt-1.5 italic">
-                “{dictResult.example}”
-              </Text>
+
+            {systemSearch.trim().length > 0 && (
+              <View className="mt-2">
+                {systemSearchMatches.length === 0 ? (
+                  <Text className="text-slate-400 text-xs px-1 py-1">
+                    No words found matching “{systemSearch.trim()}”.
+                  </Text>
+                ) : (
+                  systemSearchMatches.map((w) => (
+                    <Pressable
+                      key={w.slug}
+                      onPress={() => {
+                        playClickSound(soundEffectsEnabled);
+                        setSelectedSearchWord(w);
+                      }}
+                      className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 mb-1.5 flex-row items-center justify-between active:opacity-85"
+                    >
+                      <View className="flex-1 pr-2">
+                        <View className="flex-row items-center gap-2">
+                          <Text className="text-white font-black text-sm">{w.word}</Text>
+                          <Text className="text-sky-400 text-[10px] font-bold">
+                            ({w.partOfSpeech})
+                          </Text>
+                          {learnedAllSet.has(w.slug) && (
+                            <View className="bg-emerald-500/20 px-1.5 py-0.5 rounded-full">
+                              <Text className="text-emerald-300 text-[9px] font-bold">Learned</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text
+                          className="text-amber-300 text-xs font-semibold mt-0.5"
+                          numberOfLines={1}
+                        >
+                          {w.hindiMeaning}
+                        </Text>
+                      </View>
+                      <ChevronRight size={16} color="#94a3b8" />
+                    </Pressable>
+                  ))
+                )}
+              </View>
             )}
           </View>
         )}
-      </View>
 
-      {/* Current Word Card + Prev / Next Word Controls */}
-      {isLoadingEnglishData || (!currentWord && isSyncingEnglishData) ? (
-        <VocabCardSkeleton />
-      ) : (
-        <>
-          {isSyncingEnglishData && (
-            <View className="flex-row items-center bg-slate-900 border border-fuchsia-500/30 rounded-2xl px-3.5 py-2 mb-3">
-              <View className="w-2 h-2 rounded-full bg-fuchsia-400 mr-2" />
-              <Text className="text-fuchsia-200 text-xs font-bold">
-                Checking backend for latest vocabulary words...
+        {/* Larger Stats Row: Daily Vocabulary | Learned Words | Revision */}
+        <View className="flex-row gap-2 mb-3">
+          <Pressable
+            onPress={() => {
+              playClickSound(soundEffectsEnabled);
+              setActiveTab('DAILY');
+            }}
+            className={`flex-1 rounded-2xl p-3 border-2 ${
+              activeTab === 'DAILY'
+                ? 'bg-fuchsia-700 border-fuchsia-400'
+                : 'bg-slate-900 border-slate-800'
+            }`}
+          >
+            <View className="flex-row items-center justify-between mb-1">
+              <BookOpen size={16} color={activeTab === 'DAILY' ? '#fde68a' : '#94a3b8'} />
+              <Text
+                className={`text-2xl font-black ${
+                  activeTab === 'DAILY' ? 'text-white' : 'text-slate-200'
+                }`}
+              >
+                {totalUnlearnedCount}
               </Text>
             </View>
-          )}
-          {currentWord && (
-        <View className="bg-slate-900 border-2 border-slate-700 rounded-3xl p-5 mb-4">
-          <View className="flex-row items-center justify-between mb-3">
-            <Text className="text-slate-400 text-xs font-bold">
-              Word {safeIndex + 1} of {totalAvailable}
+            <Text
+              className={`font-black text-[11px] ${
+                activeTab === 'DAILY' ? 'text-fuchsia-100' : 'text-slate-400'
+              }`}
+              numberOfLines={1}
+            >
+              Daily Vocab
             </Text>
-            <View className="flex-row gap-2">
-              <Pressable
-                disabled={safeIndex === 0}
-                onPress={() => {
-                  playClickSound(soundEffectsEnabled);
-                  setWordIndex((i) => Math.max(0, i - 1));
-                }}
-                className={`px-3 py-1.5 rounded-xl border flex-row items-center ${
-                  safeIndex === 0
-                    ? 'bg-slate-800 border-slate-700 opacity-40'
-                    : 'bg-slate-800 border-slate-600'
-                }`}
-              >
-                <ChevronLeft size={16} color="#fff" />
-                <Text className="text-white text-xs font-bold">Prev</Text>
-              </Pressable>
+          </Pressable>
 
-              <Pressable
-                disabled={safeIndex >= totalAvailable - 1}
-                onPress={() => {
-                  playClickSound(soundEffectsEnabled);
-                  setWordIndex((i) => Math.min(totalAvailable - 1, i + 1));
-                }}
-                className={`px-3 py-1.5 rounded-xl border flex-row items-center ${
-                  safeIndex >= totalAvailable - 1
-                    ? 'bg-slate-800 border-slate-700 opacity-40'
-                    : 'bg-violet-600 border-violet-400'
+          <Pressable
+            onPress={() => {
+              playClickSound(soundEffectsEnabled);
+              setActiveTab('LEARNED');
+            }}
+            className={`flex-1 rounded-2xl p-3 border-2 ${
+              activeTab === 'LEARNED'
+                ? 'bg-emerald-700 border-emerald-400'
+                : 'bg-slate-900 border-slate-800'
+            }`}
+          >
+            <View className="flex-row items-center justify-between mb-1">
+              <CheckCircle2 size={16} color={activeTab === 'LEARNED' ? '#fde68a' : '#34d399'} />
+              <Text
+                className={`text-2xl font-black ${
+                  activeTab === 'LEARNED' ? 'text-white' : 'text-slate-200'
                 }`}
               >
-                <Text className="text-white text-xs font-bold mr-0.5">Next Word</Text>
-                <ChevronRight size={16} color="#fff" />
-              </Pressable>
+                {totalLearnedCount}
+              </Text>
             </View>
-          </View>
+            <Text
+              className={`font-black text-[11px] ${
+                activeTab === 'LEARNED' ? 'text-emerald-100' : 'text-slate-400'
+              }`}
+              numberOfLines={1}
+            >
+              Learned
+            </Text>
+          </Pressable>
 
-          <View className="flex-row items-start justify-between mb-3">
-            <View className="flex-1 pr-3">
-              <View className="flex-row items-center gap-2">
-                <Text className="text-white text-2xl font-black">{currentWord.word}</Text>
-                <View className="bg-indigo-950 border border-indigo-500 px-2.5 py-0.5 rounded-full">
-                  <Text className="text-indigo-300 text-[10px] font-bold">
-                    {currentWord.partOfSpeech}
+          <Pressable
+            onPress={() => {
+              playClickSound(soundEffectsEnabled);
+              router.push('/english/revision' as never);
+            }}
+            className="flex-1 rounded-2xl p-3 border-2 bg-sky-700 border-sky-400 active:opacity-90"
+          >
+            <View className="flex-row items-center justify-between mb-1">
+              <RotateCcw size={16} color="#fde68a" />
+              <Text className="text-xl font-black text-white">🎤</Text>
+            </View>
+            <Text className="font-black text-[11px] text-sky-100" numberOfLines={1}>
+              Revision
+            </Text>
+          </Pressable>
+        </View>
+
+        {isSyncingEnglishData && (
+          <View className="flex-row items-center bg-slate-900 border border-fuchsia-500/30 rounded-2xl px-3.5 py-2 mb-3">
+            <View className="w-2 h-2 rounded-full bg-fuchsia-400 mr-2" />
+            <Text className="text-fuchsia-200 text-xs font-bold">
+              Syncing latest vocabulary words...
+            </Text>
+          </View>
+        )}
+
+        {isLoadingEnglishData && dailyVocabWords.length === 0 ? (
+          <VocabCardSkeleton />
+        ) : activeTab === 'DAILY' ? (
+          currentWord ? (
+            <Animated.View
+              {...panResponder.panHandlers}
+              style={{
+                opacity: cardOpacity,
+                transform: [{ translateX: cardTranslateX }, { rotate: cardRotate }],
+              }}
+              className="bg-slate-900 border-2 border-indigo-500/40 rounded-3xl p-5 mb-4"
+            >
+              {/* Top Pagination + Swipe Hint */}
+              <View className="flex-row items-center justify-between mb-4">
+                <View>
+                  <View className="bg-slate-950 border border-slate-800 px-3 py-1 rounded-full self-start">
+                    <Text className="text-slate-300 text-xs font-extrabold">
+                      Word {safeIndex + 1} / {unlearnedWords.length}
+                    </Text>
+                  </View>
+                  <Text className="text-slate-500 text-[10px] font-semibold mt-1 ml-1">
+                    ← Swipe card to switch →
+                  </Text>
+                </View>
+                <View className="flex-row gap-2">
+                  <Pressable
+                    disabled={safeIndex === 0}
+                    onPress={() => {
+                      playClickSound(soundEffectsEnabled);
+                      animateWordChange(Math.max(0, safeIndex - 1), 'PREV');
+                    }}
+                    className={`px-3 py-1.5 rounded-xl border flex-row items-center ${
+                      safeIndex === 0
+                        ? 'bg-slate-800 border-slate-700 opacity-40'
+                        : 'bg-slate-800 border-slate-600'
+                    }`}
+                  >
+                    <ChevronLeft size={16} color="#fff" />
+                    <Text className="text-white text-xs font-bold">Prev</Text>
+                  </Pressable>
+
+                  <Pressable
+                    disabled={safeIndex >= unlearnedWords.length - 1}
+                    onPress={() => {
+                      playClickSound(soundEffectsEnabled);
+                      animateWordChange(
+                        Math.min(unlearnedWords.length - 1, safeIndex + 1),
+                        'NEXT'
+                      );
+                    }}
+                    className={`px-3 py-1.5 rounded-xl border flex-row items-center ${
+                      safeIndex >= unlearnedWords.length - 1
+                        ? 'bg-slate-800 border-slate-700 opacity-40'
+                        : 'bg-violet-600 border-violet-400'
+                    }`}
+                  >
+                    <Text className="text-white text-xs font-bold mr-0.5">Next</Text>
+                    <ChevronRight size={16} color="#fff" />
+                  </Pressable>
+                </View>
+              </View>
+
+              {/* Word Reading Header Card */}
+              <View className="bg-slate-950 border border-sky-500/35 rounded-2xl p-4 mb-4">
+                <View className="flex-row items-start justify-between">
+                  <View className="flex-1 pr-3">
+                    <View className="flex-row items-center gap-2 flex-wrap">
+                      <Text className="text-white text-3xl font-black tracking-tight">
+                        {currentWord.word}
+                      </Text>
+                      <View className="bg-indigo-950 border border-indigo-400/60 px-2.5 py-0.5 rounded-full">
+                        <Text className="text-indigo-200 text-[10px] font-extrabold">
+                          {currentWord.partOfSpeech}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text className="text-sky-300 text-xs font-semibold mt-1">
+                      /{currentWord.pronunciation}/
+                    </Text>
+                  </View>
+
+                  <Pressable
+                    onPress={() => {
+                      playClickSound(soundEffectsEnabled);
+                      speakText(`${currentWord.word}. ${currentWord.examples[0]?.en ?? ''}`, 'en');
+                    }}
+                    className="bg-sky-500 border-b-4 border-sky-700 px-3.5 py-2.5 rounded-2xl flex-row items-center gap-1.5 active:opacity-90"
+                  >
+                    <Volume2 size={18} color="#ffffff" />
+                    <Text className="text-white font-black text-xs">Listen</Text>
+                  </Pressable>
+                </View>
+
+                <View className="bg-amber-400/15 border border-amber-400/45 rounded-xl p-3 mt-3">
+                  <Text className="text-amber-200 text-[10px] font-extrabold uppercase tracking-wider mb-0.5">
+                    Hindi Meaning
+                  </Text>
+                  <Text className="text-amber-300 font-black text-lg">
+                    {currentWord.hindiMeaning}
                   </Text>
                 </View>
               </View>
-              <Text className="text-slate-400 text-xs mt-0.5">
-                /{currentWord.pronunciation}/ • Std {currentWord.standard}
+
+              {/* Tap-to-Listen 5 Examples */}
+              <Text className="text-slate-300 font-extrabold text-xs uppercase tracking-wider mb-2.5">
+                {t('examplesHeading')} (Tap any to listen)
               </Text>
-            </View>
-
-            <Pressable
-              onPress={() => {
-                playClickSound(soundEffectsEnabled);
-                speakText(`${currentWord.word}. ${currentWord.examples[0]?.en ?? ''}`, 'en');
-              }}
-              className="bg-sky-600 p-2.5 rounded-2xl"
-            >
-              <Volume2 size={20} color="#ffffff" />
-            </Pressable>
-          </View>
-
-          <View className="bg-slate-950 border border-amber-500/40 rounded-2xl p-3 mb-4">
-            <Text className="text-amber-300 font-extrabold text-base">
-              {currentWord.hindiMeaning}
-            </Text>
-          </View>
-
-          <Text className="text-slate-300 font-extrabold text-xs uppercase tracking-wider mb-2.5">
-            {t('examplesHeading')}
-          </Text>
-          {currentWord.examples.slice(0, 5).map((ex, idx) => (
-            <View
-              key={idx}
-              className="bg-slate-950 border border-slate-800 rounded-2xl p-3 mb-2"
-            >
-              <Text className="text-white text-xs font-bold mb-0.5">
-                {idx + 1}. {ex.en}
-              </Text>
-              <Text className="text-sky-300 text-xs">{ex.hi}</Text>
-            </View>
-          ))}
-
-          {(() => {
-            const isLearned = learnedVocabToday.includes(currentWord.slug);
-            return (
-              <Pressable
-                disabled={isLearned}
-                onPress={async () => {
-                  const awarded = await learnVocabWord(
-                    currentWord.slug,
-                    currentWord.word,
-                    currentWord.standard
-                  );
-                  if (awarded) playCorrectSound(soundEffectsEnabled);
-                }}
-                className={`mt-3 py-3 rounded-2xl flex-row items-center justify-center ${
-                  isLearned
-                    ? 'bg-emerald-950 border border-emerald-600'
-                    : 'bg-fuchsia-600 border-b-4 border-fuchsia-800'
-                }`}
-              >
-                {isLearned && <CheckCircle2 size={16} color="#34d399" />}
-                <Text
-                  className={`font-extrabold text-sm ml-1.5 ${
-                    isLearned ? 'text-emerald-400' : 'text-white'
-                  }`}
+              {currentWord.examples.slice(0, 5).map((ex, idx) => (
+                <Pressable
+                  key={idx}
+                  onPress={() => {
+                    playClickSound(soundEffectsEnabled);
+                    speakText(ex.en, 'en');
+                  }}
+                  className="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 mb-2 flex-row items-center justify-between active:opacity-85"
                 >
-                  {isLearned ? t('wordLearnedDone') : t('markAsLearned')}
+                  <View className="flex-1 pr-2">
+                    <Text className="text-white text-xs font-bold leading-5 mb-1">
+                      {idx + 1}. {ex.en}
+                    </Text>
+                    <Text className="text-sky-300 text-xs leading-5">{ex.hi}</Text>
+                  </View>
+                  <View className="bg-slate-900 p-2 rounded-xl border border-slate-800">
+                    <Volume2 size={14} color="#38bdf8" />
+                  </View>
+                </Pressable>
+              ))}
+
+              <Pressable
+                onPress={() => void handleMarkLearned(currentWord)}
+                className="mt-3 py-3.5 rounded-2xl flex-row items-center justify-center bg-fuchsia-600 border-b-4 border-fuchsia-800 active:opacity-90"
+              >
+                <Sparkles size={16} color="#fde68a" />
+                <Text className="font-extrabold text-sm ml-1.5 text-white">
+                  {t('markAsLearned')}
                 </Text>
               </Pressable>
-            );
-          })()}
-        </View>
-      )}
-        </>
-      )}
+            </Animated.View>
+          ) : (
+            <View className="bg-slate-900 border-2 border-emerald-500/40 rounded-3xl p-6 items-center">
+              <Text className="text-4xl mb-2">🎉</Text>
+              <Text className="text-white font-black text-lg text-center">
+                All Vocabulary Words Learned!
+              </Text>
+              <Text className="text-slate-400 text-xs text-center mt-1.5 mb-4">
+                {activeProfile.name} has learned all {totalLearnedCount} words in the app. Review or revise them anytime!
+              </Text>
+              <View className="flex-row gap-2.5">
+                <Pressable
+                  onPress={() => {
+                    playClickSound(soundEffectsEnabled);
+                    setActiveTab('LEARNED');
+                  }}
+                  className="bg-emerald-600 px-4 py-2.5 rounded-xl"
+                >
+                  <Text className="text-white font-extrabold text-xs">
+                    Learned Words ({totalLearnedCount})
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    playClickSound(soundEffectsEnabled);
+                    router.push('/english/revision' as never);
+                  }}
+                  className="bg-sky-600 px-4 py-2.5 rounded-xl"
+                >
+                  <Text className="text-white font-extrabold text-xs">Start Revision</Text>
+                </Pressable>
+              </View>
+            </View>
+          )
+        ) : (
+          /* User-Specific Learned Words Tab (Latest Learned on Top) */
+          <View>
+            <View className="bg-slate-900 border border-slate-800 rounded-2xl p-3 mb-3">
+              <View className="flex-row items-center bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+                <Search size={14} color="#94a3b8" />
+                <TextInput
+                  value={learnedSearch}
+                  onChangeText={setLearnedSearch}
+                  placeholder={`Filter ${activeProfile.name}'s learned words...`}
+                  placeholderTextColor="#64748b"
+                  className="flex-1 text-white text-xs ml-2"
+                />
+              </View>
+              <Text className="text-slate-400 text-[11px] font-semibold mt-2">
+                Latest learned shown first • {filteredLearnedWords.length} of {totalLearnedCount}
+              </Text>
+            </View>
+
+            {filteredLearnedWords.length === 0 ? (
+              <View className="bg-slate-900 border border-slate-800 rounded-3xl p-6 items-center">
+                <Text className="text-3xl mb-2">📚</Text>
+                <Text className="text-white font-black text-base text-center">
+                  {learnedSearch.trim() ? 'No matching learned words' : 'No learned words yet'}
+                </Text>
+                <Text className="text-slate-400 text-xs text-center mt-1 mb-4">
+                  {learnedSearch.trim()
+                    ? 'Try a different search term.'
+                    : `Tap "Mark as Learned" in Daily Vocabulary to save words for ${activeProfile.name}.`}
+                </Text>
+                {!learnedSearch.trim() && (
+                  <Pressable
+                    onPress={() => {
+                      playClickSound(soundEffectsEnabled);
+                      setActiveTab('DAILY');
+                    }}
+                    className="bg-fuchsia-600 px-4 py-2.5 rounded-xl"
+                  >
+                    <Text className="text-white font-extrabold text-xs">
+                      Go to Daily Vocabulary
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+            ) : (
+              filteredLearnedWords.map((w) => {
+                const isExpanded = expandedLearnedSlug === w.slug;
+                const learnedTodayFlag = learnedTodaySet.has(w.slug);
+                return (
+                  <View
+                    key={w.slug}
+                    className="bg-slate-900 border border-emerald-500/35 rounded-2xl p-4 mb-2.5"
+                  >
+                    <View className="flex-row items-start justify-between">
+                      <View className="flex-1 pr-3">
+                        <View className="flex-row items-center gap-2 flex-wrap">
+                          <Text className="text-white text-lg font-black">{w.word}</Text>
+                          <View className="bg-indigo-950 border border-indigo-500/50 px-2 py-0.5 rounded-full">
+                            <Text className="text-indigo-300 text-[10px] font-bold">
+                              {w.partOfSpeech}
+                            </Text>
+                          </View>
+                          {learnedTodayFlag && (
+                            <View className="bg-emerald-500/20 border border-emerald-400/50 px-2 py-0.5 rounded-full">
+                              <Text className="text-emerald-300 text-[10px] font-bold">Today</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text className="text-amber-300 font-bold text-sm mt-1">
+                          {w.hindiMeaning}
+                        </Text>
+                        <Text className="text-slate-400 text-[11px] mt-0.5">
+                          /{w.pronunciation}/
+                        </Text>
+                      </View>
+
+                      <Pressable
+                        onPress={() => {
+                          playClickSound(soundEffectsEnabled);
+                          speakText(`${w.word}. ${w.examples[0]?.en ?? ''}`, 'en');
+                        }}
+                        className="bg-sky-600/25 border border-sky-500/40 p-2 rounded-xl"
+                      >
+                        <Volume2 size={18} color="#38bdf8" />
+                      </Pressable>
+                    </View>
+
+                    <Pressable
+                      onPress={() => {
+                        playClickSound(soundEffectsEnabled);
+                        setExpandedLearnedSlug(isExpanded ? null : w.slug);
+                      }}
+                      className="mt-2.5 pt-2 border-t border-slate-800 flex-row items-center justify-between"
+                    >
+                      <Text className="text-emerald-300 text-xs font-bold">
+                        {isExpanded ? 'Hide 5 Examples' : 'View 5 Example Sentences'}
+                      </Text>
+                      {isExpanded ? (
+                        <ChevronUp size={15} color="#6ee7b7" />
+                      ) : (
+                        <ChevronDown size={15} color="#6ee7b7" />
+                      )}
+                    </Pressable>
+
+                    {isExpanded && (
+                      <View className="mt-2.5">
+                        {w.examples.slice(0, 5).map((ex, idx) => (
+                          <Pressable
+                            key={idx}
+                            onPress={() => {
+                              playClickSound(soundEffectsEnabled);
+                              speakText(ex.en, 'en');
+                            }}
+                            className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 mb-1.5"
+                          >
+                            <Text className="text-white text-xs font-bold mb-0.5">
+                              {idx + 1}. {ex.en}
+                            </Text>
+                            <Text className="text-sky-300 text-xs">{ex.hi}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    )}
+                  </View>
+                );
+              })
+            )}
+          </View>
+        )}
       </ScrollView>
+
+      {/* Full Meaning & 5 Examples Modal When Clicking an In-System Search Result */}
+      <Modal
+        visible={Boolean(selectedSearchWord)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedSearchWord(null)}
+      >
+        <View className="flex-1 bg-black/80 justify-end">
+          {selectedSearchWord && (
+            <View className="bg-slate-900 border-t-2 border-sky-500/60 rounded-t-3xl p-5 max-h-[85%]">
+              <View className="flex-row items-start justify-between mb-3">
+                <View className="flex-1 pr-3">
+                  <View className="flex-row items-center gap-2 flex-wrap">
+                    <Text className="text-white text-2xl font-black">
+                      {selectedSearchWord.word}
+                    </Text>
+                    <View className="bg-indigo-950 border border-indigo-400/60 px-2.5 py-0.5 rounded-full">
+                      <Text className="text-indigo-200 text-[10px] font-bold">
+                        {selectedSearchWord.partOfSpeech}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text className="text-sky-300 text-xs mt-0.5">
+                    /{selectedSearchWord.pronunciation}/
+                  </Text>
+                </View>
+
+                <View className="flex-row items-center gap-2">
+                  <Pressable
+                    onPress={() => {
+                      playClickSound(soundEffectsEnabled);
+                      speakText(
+                        `${selectedSearchWord.word}. ${selectedSearchWord.examples[0]?.en ?? ''}`,
+                        'en'
+                      );
+                    }}
+                    className="bg-sky-600 p-2.5 rounded-xl"
+                  >
+                    <Volume2 size={18} color="#ffffff" />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      playClickSound(soundEffectsEnabled);
+                      setSelectedSearchWord(null);
+                    }}
+                    className="bg-slate-800 p-2.5 rounded-xl"
+                  >
+                    <X size={18} color="#ffffff" />
+                  </Pressable>
+                </View>
+              </View>
+
+              <ScrollView showsVerticalScrollIndicator={false}>
+                <View className="bg-amber-400/15 border border-amber-400/45 rounded-2xl p-3.5 mb-3.5">
+                  <Text className="text-amber-200 text-[10px] font-extrabold uppercase mb-0.5">
+                    Full Meaning
+                  </Text>
+                  <Text className="text-amber-300 font-black text-lg">
+                    {selectedSearchWord.hindiMeaning}
+                  </Text>
+                </View>
+
+                <Text className="text-slate-300 font-extrabold text-xs uppercase tracking-wider mb-2">
+                  {t('examplesHeading')}
+                </Text>
+                {selectedSearchWord.examples.slice(0, 5).map((ex, idx) => (
+                  <Pressable
+                    key={idx}
+                    onPress={() => {
+                      playClickSound(soundEffectsEnabled);
+                      speakText(ex.en, 'en');
+                    }}
+                    className="bg-slate-950 border border-slate-800 rounded-2xl p-3 mb-2"
+                  >
+                    <Text className="text-white text-xs font-bold mb-0.5">
+                      {idx + 1}. {ex.en}
+                    </Text>
+                    <Text className="text-sky-300 text-xs">{ex.hi}</Text>
+                  </Pressable>
+                ))}
+
+                {learnedAllSet.has(selectedSearchWord.slug) ? (
+                  <View className="mt-2 py-3 rounded-2xl bg-emerald-950 border border-emerald-600 flex-row items-center justify-center">
+                    <CheckCircle2 size={16} color="#34d399" />
+                    <Text className="text-emerald-300 font-extrabold text-sm ml-1.5">
+                      Already in Learned Words
+                    </Text>
+                  </View>
+                ) : (
+                  <Pressable
+                    onPress={async () => {
+                      await handleMarkLearned(selectedSearchWord);
+                    }}
+                    className="mt-2 py-3 rounded-2xl bg-fuchsia-600 border-b-4 border-fuchsia-800 flex-row items-center justify-center"
+                  >
+                    <Sparkles size={16} color="#fde68a" />
+                    <Text className="text-white font-extrabold text-sm ml-1.5">
+                      {t('markAsLearned')}
+                    </Text>
+                  </Pressable>
+                )}
+              </ScrollView>
+            </View>
+          )}
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }

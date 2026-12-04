@@ -814,5 +814,33 @@ export function generateDynamicLevelQuestionBatch(
     questions.push(generateDynamicLevelQuestion(gameType, safeLevel, activeConfigs));
   }
 
-  return questions;
+  // Distribute correctIndex evenly across A/B/C/D without repeating the same slot consecutively
+  let slotBag: number[] = [];
+  let prevSlot = -1;
+
+  return questions.map((q) => {
+    if (q.options.length !== 4 || q.correctIndex < 0) return q;
+    if (slotBag.length === 0) {
+      slotBag = shuffle([0, 1, 2, 3]);
+    }
+    let pickIdx = slotBag.findIndex((s) => s !== prevSlot);
+    if (pickIdx === -1) {
+      slotBag = shuffle([0, 1, 2, 3]);
+      pickIdx = slotBag.findIndex((s) => s !== prevSlot);
+      if (pickIdx === -1) pickIdx = 0;
+    }
+    const [targetSlot] = slotBag.splice(pickIdx, 1);
+    prevSlot = targetSlot;
+
+    const distractors = shuffle(q.options.filter((opt) => opt !== q.correctAnswer));
+    if (distractors.length !== 3) return q;
+    const arranged = [...distractors];
+    arranged.splice(targetSlot, 0, q.correctAnswer);
+
+    return {
+      ...q,
+      options: arranged,
+      correctIndex: targetSlot,
+    };
+  });
 }

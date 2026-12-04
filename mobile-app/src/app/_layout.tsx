@@ -112,6 +112,7 @@ export default function RootLayout() {
         <Stack.Screen name="english/lessons/index" options={{ title: 'English Grammar' }} />
         <Stack.Screen name="english/lessons/[slug]" options={{ title: 'English Lesson' }} />
         <Stack.Screen name="english/vocab" options={{ title: 'Daily Vocabulary' }} />
+        <Stack.Screen name="english/revision" options={{ title: 'Vocabulary Revision' }} />
         <Stack.Screen name="english/abcd" options={{ title: 'ABCD Picture Phonics' }} />
         <Stack.Screen name="english/games/index" options={{ title: 'English Games' }} />
         <Stack.Screen name="english/games/play" options={{ title: 'English Arena', headerBackVisible: false }} />

@@ -22,11 +22,13 @@ import {
   deleteProfileDb,
   getActiveProfileIdDb,
   getAllProfiles,
+  getAllVocabularyWords,
   getApiBaseUrlDb,
   getBackgroundMusicEnabledDb,
   getCompletedLessonSlugs,
   getEnglishLessonsForStandard,
   getGlobalLanguage,
+  getLearnedVocabEntries,
   getLearnedVocabSlugsToday,
   getLessonsForStandard,
   getLocalDateKey,
@@ -34,7 +36,6 @@ import {
   getMathLevelConfigsDb,
   getMathLevelProgressForProfile,
   getReminderSettings,
-  getVocabularyForStandard,
   markDailyMathSolvedDb,
   markVocabWordLearned,
   recordActivityHistory,
@@ -49,6 +50,7 @@ import {
   updateProfileDailyTarget,
   updateProfileDetails,
   updateProfileStandard,
+  type LearnedVocabEntry,
   type MathLevelProgressRecord,
   type ProfileRecord,
 } from '../db/database';
@@ -127,6 +129,8 @@ interface AppState {
   englishLessons: EnglishLessonPayload[];
   dailyVocabWords: VocabularyWordPayload[];
   learnedVocabToday: string[];
+  learnedVocabAllSlugs: string[];
+  learnedVocabEntries: LearnedVocabEntry[];
   completedSlugs: string[];
   cloudRank: { rank: number; totalInStandard: number } | null;
   soundEffectsEnabled: boolean;
@@ -216,6 +220,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   englishLessons: [],
   dailyVocabWords: [],
   learnedVocabToday: [],
+  learnedVocabAllSlugs: [],
+  learnedVocabEntries: [],
   completedSlugs: [],
   cloudRank: null,
   soundEffectsEnabled: true,
@@ -295,18 +301,21 @@ export const useAppStore = create<AppState>((set, get) => ({
         englishLessons,
         dailyVocabWords,
         learnedVocabToday,
+        learnedVocabEntries,
         completedSlugs,
         mathLevelConfigs,
         mathLevelProgress,
       ] = await Promise.all([
         getLessonsForStandard(active.standard),
         getEnglishLessonsForStandard(active.standard),
-        getVocabularyForStandard(active.standard, 50),
+        getAllVocabularyWords(active.standard),
         getLearnedVocabSlugsToday(active.id),
+        getLearnedVocabEntries(active.id),
         getCompletedLessonSlugs(active.id),
         getMathLevelConfigsDb(),
         getMathLevelProgressForProfile(active.id),
       ]);
+      const learnedVocabAllSlugs = learnedVocabEntries.map((e) => e.word_slug);
       const isDailyMathDone = computeMathDoneForFrequency(active, reminder.frequency);
       set({
         isReady: true,
@@ -319,6 +328,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         englishLessons,
         dailyVocabWords,
         learnedVocabToday,
+        learnedVocabAllSlugs,
+        learnedVocabEntries,
         completedSlugs,
         reminderFrequency: reminder.frequency,
         reminderSubject: reminder.subject,
@@ -350,7 +361,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         if (ok) {
           const [engL, voc] = await Promise.all([
             getEnglishLessonsForStandard(active.standard),
-            getVocabularyForStandard(active.standard, 50),
+            getAllVocabularyWords(active.standard),
           ]);
           set({ englishLessons: engL, dailyVocabWords: voc });
         }
@@ -385,7 +396,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const [lessons, englishLessons, dailyVocabWords, mathLevelConfigs] = await Promise.all([
       getLessonsForStandard(std),
       getEnglishLessonsForStandard(std),
-      getVocabularyForStandard(std, 50),
+      getAllVocabularyWords(std),
       getMathLevelConfigsDb(),
     ]);
     set({
@@ -407,16 +418,19 @@ export const useAppStore = create<AppState>((set, get) => ({
       englishLessons,
       dailyVocabWords,
       learnedVocabToday,
+      learnedVocabEntries,
       completedSlugs,
       mathLevelProgress,
     ] = await Promise.all([
       getLessonsForStandard(target.standard),
       getEnglishLessonsForStandard(target.standard),
-      getVocabularyForStandard(target.standard, target.daily_word_target || 5),
+      getAllVocabularyWords(target.standard),
       getLearnedVocabSlugsToday(target.id),
+      getLearnedVocabEntries(target.id),
       getCompletedLessonSlugs(target.id),
       getMathLevelProgressForProfile(target.id),
     ]);
+    const learnedVocabAllSlugs = learnedVocabEntries.map((e) => e.word_slug);
     const dailyMathDone = computeMathDoneForFrequency(target, get().reminderFrequency);
     set({
       profiles,
@@ -426,6 +440,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       englishLessons,
       dailyVocabWords,
       learnedVocabToday,
+      learnedVocabAllSlugs,
+      learnedVocabEntries,
       completedSlugs,
       dailyMathDone,
       cloudRank: null,
@@ -450,7 +466,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const [lessons, englishLessons, dailyVocabWords, completedSlugs] = await Promise.all([
       getLessonsForStandard(created.standard),
       getEnglishLessonsForStandard(created.standard),
-      getVocabularyForStandard(created.standard, 50),
+      getAllVocabularyWords(created.standard),
       getCompletedLessonSlugs(created.id),
     ]);
     set({
@@ -460,6 +476,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       englishLessons,
       dailyVocabWords,
       learnedVocabToday: [],
+      learnedVocabAllSlugs: [],
+      learnedVocabEntries: [],
       completedSlugs,
       mathLevelProgress: [],
       dailyMathDone: false,
@@ -524,6 +542,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         englishLessons: [],
         dailyVocabWords: [],
         learnedVocabToday: [],
+        learnedVocabAllSlugs: [],
+        learnedVocabEntries: [],
         completedSlugs: [],
         dailyMathDone: false,
         cloudRank: null,
@@ -537,14 +557,22 @@ export const useAppStore = create<AppState>((set, get) => ({
       return;
     }
 
-    const [lessons, englishLessons, dailyVocabWords, learnedVocabToday, completedSlugs] =
-      await Promise.all([
-        getLessonsForStandard(nextActive.standard),
-        getEnglishLessonsForStandard(nextActive.standard),
-        getVocabularyForStandard(nextActive.standard, nextActive.daily_word_target || 5),
-        getLearnedVocabSlugsToday(nextActive.id),
-        getCompletedLessonSlugs(nextActive.id),
-      ]);
+    const [
+      lessons,
+      englishLessons,
+      dailyVocabWords,
+      learnedVocabToday,
+      learnedVocabEntries,
+      completedSlugs,
+    ] = await Promise.all([
+      getLessonsForStandard(nextActive.standard),
+      getEnglishLessonsForStandard(nextActive.standard),
+      getAllVocabularyWords(nextActive.standard),
+      getLearnedVocabSlugsToday(nextActive.id),
+      getLearnedVocabEntries(nextActive.id),
+      getCompletedLessonSlugs(nextActive.id),
+    ]);
+    const learnedVocabAllSlugs = learnedVocabEntries.map((e) => e.word_slug);
     const dailyMathDone = computeMathDoneForFrequency(nextActive, get().reminderFrequency);
     await setActiveProfileIdDb(nextActive.id);
     set({
@@ -554,6 +582,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       englishLessons,
       dailyVocabWords,
       learnedVocabToday,
+      learnedVocabAllSlugs,
+      learnedVocabEntries,
       completedSlugs,
       dailyMathDone,
       cloudRank: null,
@@ -584,10 +614,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     await updateProfileDailyTarget(active.id, target);
     const profiles = await getAllProfiles();
     const updated = profiles.find((p) => p.id === active.id) ?? active;
-    const dailyVocabWords = await getVocabularyForStandard(
-      updated.standard,
-      updated.daily_word_target || 5
-    );
+    const dailyVocabWords = await getAllVocabularyWords(updated.standard);
     set({ profiles, activeProfile: updated, dailyVocabWords });
     triggerReminderSync(updated, {
       frequency: get().reminderFrequency,
@@ -670,13 +697,23 @@ export const useAppStore = create<AppState>((set, get) => ({
     const targetStd = standard ?? active?.standard ?? 5;
     set({ isLoadingEnglishData: true, isSyncingEnglishData: true });
     try {
-      const [englishLessons, dailyVocabWords, learnedVocabToday] = await Promise.all([
-        getEnglishLessonsForStandard(targetStd),
-        getVocabularyForStandard(targetStd, 50),
-        active ? getLearnedVocabSlugsToday(active.id) : Promise.resolve([]),
-      ]);
+      const [englishLessons, dailyVocabWords, learnedVocabToday, learnedVocabEntries] =
+        await Promise.all([
+          getEnglishLessonsForStandard(targetStd),
+          getAllVocabularyWords(targetStd),
+          active ? getLearnedVocabSlugsToday(active.id) : Promise.resolve([]),
+          active ? getLearnedVocabEntries(active.id) : Promise.resolve([]),
+        ]);
+      const learnedVocabAllSlugs = learnedVocabEntries.map((e) => e.word_slug);
       if (reqId === latestEnglishLoadId) {
-        set({ englishLessons, dailyVocabWords, learnedVocabToday, isLoadingEnglishData: false });
+        set({
+          englishLessons,
+          dailyVocabWords,
+          learnedVocabToday,
+          learnedVocabAllSlugs,
+          learnedVocabEntries,
+          isLoadingEnglishData: false,
+        });
       }
     } catch {
       if (reqId === latestEnglishLoadId) {
@@ -688,7 +725,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         if (ok && reqId === latestEnglishLoadId) {
           const [refreshedLessons, refreshedVocab] = await Promise.all([
             getEnglishLessonsForStandard(targetStd),
-            getVocabularyForStandard(targetStd, 50),
+            getAllVocabularyWords(targetStd),
           ]);
           if (reqId === latestEnglishLoadId) {
             set({ englishLessons: refreshedLessons, dailyVocabWords: refreshedVocab });
@@ -859,12 +896,20 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!active) return false;
     const awarded = await markVocabWordLearned(active.id, slug, word, standard);
     if (awarded) {
-      const [profiles, learnedVocabToday] = await Promise.all([
+      const [profiles, learnedVocabToday, learnedVocabEntries] = await Promise.all([
         getAllProfiles(),
         getLearnedVocabSlugsToday(active.id),
+        getLearnedVocabEntries(active.id),
       ]);
+      const learnedVocabAllSlugs = learnedVocabEntries.map((e) => e.word_slug);
       const updated = profiles.find((p) => p.id === active.id) ?? active;
-      set({ profiles, activeProfile: updated, learnedVocabToday });
+      set({
+        profiles,
+        activeProfile: updated,
+        learnedVocabToday,
+        learnedVocabAllSlugs,
+        learnedVocabEntries,
+      });
       triggerReminderSync(updated, {
         frequency: get().reminderFrequency,
         subject: get().reminderSubject,
