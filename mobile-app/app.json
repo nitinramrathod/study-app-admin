@@ -15,7 +15,8 @@
           "enableBackgroundPlayback": false
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      "expo-asset"
     ],
     "orientation": "portrait",
     "icon": "./assets/icon.png",
