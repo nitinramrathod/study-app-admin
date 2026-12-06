@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
@@ -19,6 +19,7 @@ import {
   type RevisionCheckResult,
 } from '../../engine/revisionEngine';
 import { useAppStore } from '../../store/useAppStore';
+import { setBackgroundMusicScreenMuted } from '../../utils/backgroundMusic';
 import {
   playClickSound,
   playCorrectSound,
@@ -41,6 +42,15 @@ interface RevisionAnswerRecord {
   result: RevisionCheckResult;
 }
 
+interface FeedbackModalState {
+  type: 'CORRECT' | 'RETRY' | 'FAILED_NEXT';
+  word: VocabularyWordPayload;
+  spokenText: string;
+  attempt: number;
+}
+
+const MAX_ATTEMPTS = 3;
+
 export default function VocabularyRevisionScreen() {
   const router = useRouter();
   const {
@@ -62,17 +72,46 @@ export default function VocabularyRevisionScreen() {
   const [micError, setMicError] = useState<string | null>(null);
   const [evaluated, setEvaluated] = useState<RevisionCheckResult | null>(null);
   const [results, setResults] = useState<RevisionAnswerRecord[]>([]);
+  const [attempts, setAttempts] = useState(0);
+  const [feedbackModal, setFeedbackModal] = useState<FeedbackModalState | null>(null);
 
   const listenSessionRef = useRef<VoiceListenSession | null>(null);
+  const mountedRef = useRef(true);
+  const questionTokenRef = useRef(0);
+  const latestTranscriptRef = useRef('');
+  const manualStopRef = useRef(false);
+  const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const micSupported = isLiveVoiceRecognitionSupported();
 
+  const clearAutoAdvanceTimer = useCallback(() => {
+    if (autoAdvanceTimerRef.current) {
+      clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+  }, []);
+
+  const stopListeningSession = useCallback((isManual = true) => {
+    manualStopRef.current = isManual;
+    listenSessionRef.current?.stop();
+    listenSessionRef.current = null;
+    setListening(false);
+    setBackgroundMusicScreenMuted(false);
+  }, []);
+
   useEffect(() => {
+    mountedRef.current = true;
     loadEnglishData();
     return () => {
+      mountedRef.current = false;
+      questionTokenRef.current += 1;
+      clearAutoAdvanceTimer();
+      manualStopRef.current = true;
       listenSessionRef.current?.stop();
+      listenSessionRef.current = null;
+      setBackgroundMusicScreenMuted(false);
       stopSpeech();
     };
-  }, [loadEnglishData]);
+  }, [clearAutoAdvanceTimer, loadEnglishData]);
 
   const todayKey = getLocalDateKey(new Date());
   const yesterdayKey = useMemo(() => {
@@ -86,27 +125,176 @@ export default function VocabularyRevisionScreen() {
     [learnedVocabEntries, dailyVocabWords, todayKey, yesterdayKey]
   );
 
-  const askWordAloud = useCallback((w: VocabularyWordPayload, index: number) => {
-    speakText(
-      `Word ${index + 1}. Please spell and say the meaning of: ${w.word}`,
-      'en'
-    );
-  }, []);
+  const advanceToWordAt = useCallback(
+    (nextIdx: number, activeQueue: VocabularyWordPayload[]) => {
+      clearAutoAdvanceTimer();
+      questionTokenRef.current += 1;
+      stopListeningSession(true);
+      setFeedbackModal(null);
+
+      if (nextIdx >= activeQueue.length) {
+        stopSpeech();
+        setBackgroundMusicScreenMuted(false);
+        setStage('SUMMARY');
+        return;
+      }
+
+      const nextWord = activeQueue[nextIdx];
+      setCurrentIndex(nextIdx);
+      setAnswerText('');
+      setMicError(null);
+      setEvaluated(null);
+      setAttempts(0);
+
+      const token = questionTokenRef.current;
+      speakText(`Word ${nextIdx + 1}. Please spell: ${nextWord.word}`, 'en', () => {
+        if (!mountedRef.current || questionTokenRef.current !== token) return;
+        if (micSupported) {
+          startListeningForWord(nextWord, nextIdx, activeQueue, 0);
+        }
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clearAutoAdvanceTimer, micSupported, stopListeningSession]
+  );
+
+  const evaluateAttempt = useCallback(
+    (
+      spoken: string,
+      targetWord: VocabularyWordPayload,
+      wordIdx: number,
+      activeQueue: VocabularyWordPayload[],
+      currentAttempt: number
+    ) => {
+      const check = evaluateSpokenRevisionAnswer(spoken, targetWord);
+      if (check.isCorrect) {
+        playCorrectSound(soundEffectsEnabled);
+        setEvaluated(check);
+        setResults((prev) => [
+          ...prev,
+          { word: targetWord, spokenText: spoken.trim(), result: check },
+        ]);
+        setFeedbackModal({
+          type: 'CORRECT',
+          word: targetWord,
+          spokenText: spoken.trim(),
+          attempt: currentAttempt + 1,
+        });
+        return;
+      }
+
+      playWrongSound(soundEffectsEnabled);
+      const nextAttempt = currentAttempt + 1;
+      setAttempts(nextAttempt);
+
+      if (nextAttempt < MAX_ATTEMPTS) {
+        setFeedbackModal({
+          type: 'RETRY',
+          word: targetWord,
+          spokenText: spoken.trim(),
+          attempt: nextAttempt,
+        });
+        return;
+      }
+
+      // 3rd failed attempt -> record wrong and auto-advance to next question
+      setEvaluated(check);
+      setResults((prev) => [
+        ...prev,
+        { word: targetWord, spokenText: spoken.trim(), result: check },
+      ]);
+      setFeedbackModal({
+        type: 'FAILED_NEXT',
+        word: targetWord,
+        spokenText: spoken.trim(),
+        attempt: nextAttempt,
+      });
+
+      clearAutoAdvanceTimer();
+      autoAdvanceTimerRef.current = setTimeout(() => {
+        if (!mountedRef.current) return;
+        advanceToWordAt(wordIdx + 1, activeQueue);
+      }, 2200);
+    },
+    [advanceToWordAt, clearAutoAdvanceTimer, soundEffectsEnabled]
+  );
+
+  const startListeningForWord = useCallback(
+    (
+      targetWord: VocabularyWordPayload,
+      wordIdx: number,
+      activeQueue: VocabularyWordPayload[],
+      currentAttempt: number
+    ) => {
+      stopSpeech();
+      setMicError(null);
+      latestTranscriptRef.current = '';
+      manualStopRef.current = false;
+      setListening(true);
+      setBackgroundMusicScreenMuted(true);
+
+      listenSessionRef.current = startVoiceListening({
+        lang: 'en-IN',
+        onTranscript: (text) => {
+          latestTranscriptRef.current = text;
+          setAnswerText(text);
+        },
+        onError: (msg) => {
+          setMicError(msg);
+        },
+        onEnd: () => {
+          if (!mountedRef.current) return;
+          setListening(false);
+          listenSessionRef.current = null;
+          setBackgroundMusicScreenMuted(false);
+
+          const finalSpoken = latestTranscriptRef.current.trim();
+          if (!manualStopRef.current && finalSpoken.length > 0) {
+            evaluateAttempt(finalSpoken, targetWord, wordIdx, activeQueue, currentAttempt);
+          }
+        },
+      });
+    },
+    [evaluateAttempt]
+  );
+
+  const askWordAloud = useCallback(
+    (
+      w: VocabularyWordPayload,
+      index: number,
+      activeQueue: VocabularyWordPayload[] = queue,
+      currentAttempt: number = attempts
+    ) => {
+      questionTokenRef.current += 1;
+      const token = questionTokenRef.current;
+      stopListeningSession(true);
+      speakText(`Word ${index + 1}. Please spell: ${w.word}`, 'en', () => {
+        if (!mountedRef.current || questionTokenRef.current !== token) return;
+        if (micSupported) {
+          startListeningForWord(w, index, activeQueue, currentAttempt);
+        }
+      });
+    },
+    [attempts, micSupported, queue, startListeningForWord, stopListeningSession]
+  );
 
   if (!activeProfile) return null;
 
   const startRevisionSession = (mode: RevisionMode, words: VocabularyWordPayload[]) => {
     if (words.length === 0) return;
     playClickSound(soundEffectsEnabled);
+    clearAutoAdvanceTimer();
     setSessionMode(mode);
     setQueue(words);
     setCurrentIndex(0);
     setAnswerText('');
     setMicError(null);
     setEvaluated(null);
+    setAttempts(0);
+    setFeedbackModal(null);
     setResults([]);
     setStage('QUIZ');
-    askWordAloud(words[0], 0);
+    askWordAloud(words[0], 0, words, 0);
   };
 
   const toggleCustomWord = (slug: string) => {
@@ -120,61 +308,23 @@ export default function VocabularyRevisionScreen() {
 
   const handleToggleMic = () => {
     playClickSound(soundEffectsEnabled);
+    if (!currentWord || evaluated) return;
     if (listening) {
-      listenSessionRef.current?.stop();
-      setListening(false);
+      stopListeningSession(false);
       return;
     }
-
-    setMicError(null);
-    stopSpeech();
-    setListening(true);
-    listenSessionRef.current = startVoiceListening({
-      lang: 'en-IN',
-      onTranscript: (text) => {
-        setAnswerText(text);
-      },
-      onError: (msg) => {
-        setMicError(msg);
-      },
-      onEnd: () => {
-        setListening(false);
-        listenSessionRef.current = null;
-      },
-    });
+    startListeningForWord(currentWord, currentIndex, queue, attempts);
   };
 
   const handleCheckAnswer = () => {
     if (!currentWord || evaluated) return;
-    listenSessionRef.current?.stop();
-    setListening(false);
-
-    const check = evaluateSpokenRevisionAnswer(answerText, currentWord);
-    setEvaluated(check);
-    setResults((prev) => [
-      ...prev,
-      { word: currentWord, spokenText: answerText.trim(), result: check },
-    ]);
-    if (check.isCorrect) {
-      playCorrectSound(soundEffectsEnabled);
-    } else {
-      playWrongSound(soundEffectsEnabled);
-    }
+    stopListeningSession(true);
+    evaluateAttempt(answerText, currentWord, currentIndex, queue, attempts);
   };
 
   const handleNextWord = () => {
     playClickSound(soundEffectsEnabled);
-    if (currentIndex + 1 >= queue.length) {
-      stopSpeech();
-      setStage('SUMMARY');
-      return;
-    }
-    const nextIdx = currentIndex + 1;
-    setCurrentIndex(nextIdx);
-    setAnswerText('');
-    setMicError(null);
-    setEvaluated(null);
-    askWordAloud(queue[nextIdx], nextIdx);
+    advanceToWordAt(currentIndex + 1, queue);
   };
 
   const customWords = allLearnedWords.filter((w) => selectedCustomSlugs.includes(w.slug));
@@ -379,13 +529,14 @@ export default function VocabularyRevisionScreen() {
             {/* Spoken Prompt Card */}
             <View className="bg-slate-900 border-2 border-sky-500/50 rounded-3xl p-5 mb-4">
               <Text className="text-sky-300 text-xs font-extrabold uppercase tracking-wider text-center">
-                Listen &amp; Answer Aloud
+                Listen &amp; Spell Aloud
               </Text>
               <Text className="text-white text-2xl font-black text-center mt-2">
-                Say Spelling &amp; Meaning
+                Spell the Word
               </Text>
               <Text className="text-slate-400 text-xs text-center mt-1 mb-4">
-                The app asked the word in English. Speak its letters (spelling) and meaning clearly.
+                The mic turns on automatically after the word is asked. Attempt{' '}
+                {Math.min(attempts + 1, MAX_ATTEMPTS)} of {MAX_ATTEMPTS}.
               </Text>
 
               <Pressable
@@ -418,10 +569,10 @@ export default function VocabularyRevisionScreen() {
                 )}
                 <Text className="text-white font-black text-sm">
                   {listening
-                    ? 'Listening... Tap to Stop'
+                    ? 'Listening... Speak Spelling Now'
                     : micSupported
-                    ? 'Tap to Speak Spelling & Meaning'
-                    : 'Speak Aloud & Type Below'}
+                    ? 'Tap to Speak Spelling'
+                    : 'Type Spelling Below'}
                 </Text>
               </Pressable>
 
@@ -431,13 +582,13 @@ export default function VocabularyRevisionScreen() {
 
               {/* Heard Transcript / Manual Fallback Input */}
               <Text className="text-slate-400 text-[11px] font-bold mb-1.5">
-                Heard / Spoken Answer (you can also type spelling &amp; meaning):
+                Heard / Spoken Spelling (you can also type spelling):
               </Text>
               <TextInput
                 editable={!evaluated}
                 value={answerText}
                 onChangeText={setAnswerText}
-                placeholder={`e.g. "${currentWord.word.toLowerCase().split('').join(' ')} ${currentWord.hindiMeaning.split(' ')[0]}"`}
+                placeholder={`e.g. "${currentWord.word.toLowerCase().split('').join(' ')}"`}
                 placeholderTextColor="#64748b"
                 multiline
                 className="bg-slate-950 border border-slate-700 rounded-2xl px-3.5 py-3 text-white text-sm min-h-[70px]"
@@ -448,7 +599,7 @@ export default function VocabularyRevisionScreen() {
                   onPress={handleCheckAnswer}
                   className="mt-4 py-3.5 rounded-2xl bg-fuchsia-600 border-b-4 border-fuchsia-800 items-center"
                 >
-                  <Text className="text-white font-black text-sm">Check Answer</Text>
+                  <Text className="text-white font-black text-sm">Check Spelling</Text>
                 </Pressable>
               ) : (
                 <View className="mt-4">
@@ -574,6 +725,110 @@ export default function VocabularyRevisionScreen() {
           </View>
         )}
       </ScrollView>
+
+      {/* Spelling Result Celebration / Retry Popup Modal */}
+      <Modal
+        visible={Boolean(feedbackModal)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (feedbackModal?.type === 'RETRY') {
+            setFeedbackModal(null);
+          }
+        }}
+      >
+        <View className="flex-1 bg-slate-950/85 items-center justify-center px-5">
+          {feedbackModal && (
+            <View
+              className={`w-full max-w-md rounded-3xl p-6 border-2 items-center ${
+                feedbackModal.type === 'CORRECT'
+                  ? 'bg-emerald-950 border-emerald-400'
+                  : feedbackModal.type === 'RETRY'
+                  ? 'bg-amber-950 border-amber-400'
+                  : 'bg-rose-950 border-rose-400'
+              }`}
+            >
+              <Text className="text-5xl mb-3">
+                {feedbackModal.type === 'CORRECT'
+                  ? '🎉🏆✨'
+                  : feedbackModal.type === 'RETRY'
+                  ? '😅'
+                  : '😔'}
+              </Text>
+
+              <Text className="text-white text-2xl font-black text-center">
+                {feedbackModal.type === 'CORRECT'
+                  ? 'Congrats! You Got It Right!'
+                  : feedbackModal.type === 'RETRY'
+                  ? 'Oops! You Failed'
+                  : 'Oops! Failed 3 Times'}
+              </Text>
+
+              <Text className="text-slate-200 text-xs font-bold text-center mt-2">
+                {feedbackModal.type === 'CORRECT'
+                  ? 'Awesome spelling!'
+                  : feedbackModal.type === 'RETRY'
+                  ? `Try again! (Attempt ${feedbackModal.attempt} of ${MAX_ATTEMPTS} • ${
+                      MAX_ATTEMPTS - feedbackModal.attempt
+                    } ${MAX_ATTEMPTS - feedbackModal.attempt === 1 ? 'try' : 'tries'} left)`
+                  : currentIndex + 1 >= queue.length
+                  ? 'Showing your final score...'
+                  : 'Moving to next question automatically...'}
+              </Text>
+
+              {feedbackModal.spokenText ? (
+                <View className="bg-slate-900/80 border border-white/10 rounded-xl px-3.5 py-2 mt-3 w-full">
+                  <Text className="text-slate-300 text-xs text-center">
+                    You said: “{feedbackModal.spokenText}”
+                  </Text>
+                </View>
+              ) : null}
+
+              {feedbackModal.type !== 'RETRY' && (
+                <View className="bg-slate-900/85 border border-sky-400/35 rounded-2xl p-3.5 mt-3 w-full">
+                  <Text className="text-sky-300 text-xs font-extrabold text-center">
+                    {feedbackModal.word.word} (
+                    {feedbackModal.word.word.toUpperCase().split('').join(' - ')})
+                  </Text>
+                  <Text className="text-amber-300 text-xs font-bold text-center mt-1">
+                    {feedbackModal.word.hindiMeaning}
+                  </Text>
+                </View>
+              )}
+
+              {feedbackModal.type === 'CORRECT' && (
+                <Pressable
+                  onPress={handleNextWord}
+                  className="mt-5 w-full py-3.5 rounded-2xl bg-emerald-500 border-b-4 border-emerald-700 items-center"
+                >
+                  <Text className="text-slate-950 font-black text-sm">
+                    {currentIndex + 1 >= queue.length ? 'Show Final Score' : 'Next Word →'}
+                  </Text>
+                </Pressable>
+              )}
+
+              {feedbackModal.type === 'RETRY' && (
+                <Pressable
+                  onPress={() => {
+                    playClickSound(soundEffectsEnabled);
+                    const target = feedbackModal.word;
+                    const attemptNow = feedbackModal.attempt;
+                    setFeedbackModal(null);
+                    setAnswerText('');
+                    setMicError(null);
+                    if (micSupported) {
+                      startListeningForWord(target, currentIndex, queue, attemptNow);
+                    }
+                  }}
+                  className="mt-5 w-full py-3.5 rounded-2xl bg-amber-400 border-b-4 border-amber-600 items-center"
+                >
+                  <Text className="text-slate-950 font-black text-sm">Try Again 🎤</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }

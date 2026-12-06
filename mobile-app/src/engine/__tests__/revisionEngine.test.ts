@@ -38,22 +38,15 @@ describe('revisionEngine', () => {
     expect(res.allLearnedWords.map((w) => w.slug)).toEqual(['vocab-curious', 'vocab-brave']);
   });
 
-  it('marks answer right when both spelling and meaning match', () => {
-    const res = evaluateSpokenRevisionAnswer('c u r i o u s जिज्ञासु', SAMPLE_WORD);
+  it('marks answer right when spelling matches even without Hindi meaning', () => {
+    const res = evaluateSpokenRevisionAnswer('c u r i o u s', SAMPLE_WORD);
     expect(res.spellingMatched).toBe(true);
-    expect(res.meaningMatched).toBe(true);
     expect(res.isCorrect).toBe(true);
   });
 
-  it('marks answer wrong when only spelling or only meaning matches', () => {
-    const onlySpelling = evaluateSpokenRevisionAnswer('c u r i o u s', SAMPLE_WORD);
-    expect(onlySpelling.spellingMatched).toBe(true);
-    expect(onlySpelling.meaningMatched).toBe(false);
-    expect(onlySpelling.isCorrect).toBe(false);
-
+  it('marks answer wrong when spelling does not match even if meaning is spoken', () => {
     const onlyMeaning = evaluateSpokenRevisionAnswer('eager to know', SAMPLE_WORD);
     expect(onlyMeaning.spellingMatched).toBe(false);
-    expect(onlyMeaning.meaningMatched).toBe(true);
     expect(onlyMeaning.isCorrect).toBe(false);
   });
 });

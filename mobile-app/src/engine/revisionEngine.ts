@@ -162,7 +162,7 @@ export function evaluateSpokenRevisionAnswer(
       isCorrect: false,
       spellingMatched: false,
       meaningMatched: false,
-      feedback: 'No answer heard. Say or enter both spelling and meaning.',
+      feedback: 'No spelling heard. Say or enter the spelling of the word.',
     };
   }
 
@@ -184,23 +184,15 @@ export function evaluateSpokenRevisionAnswer(
     .map((t) => t.trim())
     .filter((t) => t.length >= 2 && !MEANING_STOP_WORDS.has(t) && t !== targetWordLower);
 
-  // Also allow matching individual meaning keywords outside the word itself
   const meaningMatched =
     meaningTokens.length === 0
-      ? rawLower.length > targetWordLower.length
+      ? false
       : meaningTokens.some((token) => rawLower.includes(token));
 
-  const isCorrect = spellingMatched && meaningMatched;
-  let feedback = '';
-  if (isCorrect) {
-    feedback = 'Awesome! Spelling and meaning both matched.';
-  } else if (spellingMatched && !meaningMatched) {
-    feedback = 'Spelling matched, but the meaning was missing or did not match.';
-  } else if (!spellingMatched && meaningMatched) {
-    feedback = 'Meaning matched, but the spelling was incorrect or incomplete.';
-  } else {
-    feedback = 'Neither spelling nor meaning matched.';
-  }
+  const isCorrect = spellingMatched;
+  const feedback = isCorrect
+    ? 'Congrats! Your spelling is right.'
+    : 'Oops! Spelling did not match. Try again.';
 
   return {
     isCorrect,
