@@ -81,6 +81,14 @@ export default function VocabularyRevisionScreen() {
   const latestTranscriptRef = useRef('');
   const manualStopRef = useRef(false);
   const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startListeningRef = useRef<
+    (
+      targetWord: VocabularyWordPayload,
+      wordIdx: number,
+      activeQueue: VocabularyWordPayload[],
+      currentAttempt: number
+    ) => void
+  >(() => {});
   const micSupported = isLiveVoiceRecognitionSupported();
 
   const clearAutoAdvanceTimer = useCallback(() => {
@@ -180,6 +188,11 @@ export default function VocabularyRevisionScreen() {
           spokenText: spoken.trim(),
           attempt: currentAttempt + 1,
         });
+        clearAutoAdvanceTimer();
+        autoAdvanceTimerRef.current = setTimeout(() => {
+          if (!mountedRef.current) return;
+          advanceToWordAt(wordIdx + 1, activeQueue);
+        }, 1800);
         return;
       }
 
@@ -194,10 +207,20 @@ export default function VocabularyRevisionScreen() {
           spokenText: spoken.trim(),
           attempt: nextAttempt,
         });
+        clearAutoAdvanceTimer();
+        autoAdvanceTimerRef.current = setTimeout(() => {
+          if (!mountedRef.current) return;
+          setFeedbackModal(null);
+          setAnswerText('');
+          setMicError(null);
+          if (micSupported) {
+            startListeningRef.current(targetWord, wordIdx, activeQueue, nextAttempt);
+          }
+        }, 1600);
         return;
       }
 
-      // 3rd failed attempt -> record wrong and auto-advance to next question
+      // 3rd failed attempt -> record wrong, show & speak correct spelling, then auto-advance
       setEvaluated(check);
       setResults((prev) => [
         ...prev,
@@ -211,10 +234,25 @@ export default function VocabularyRevisionScreen() {
       });
 
       clearAutoAdvanceTimer();
-      autoAdvanceTimerRef.current = setTimeout(() => {
-        if (!mountedRef.current) return;
-        advanceToWordAt(wordIdx + 1, activeQueue);
-      }, 2200);
+      questionTokenRef.current += 1;
+      const failSpeakToken = questionTokenRef.current;
+      const lettersToSpeak = targetWord.word
+        .replace(/[^a-zA-Z]/g, '')
+        .toUpperCase()
+        .split('')
+        .join(', ');
+      const correctSpeech = lettersToSpeak
+        ? `The correct spelling of ${targetWord.word} is ${lettersToSpeak}. ${targetWord.word}.`
+        : `The correct word is ${targetWord.word}.`;
+
+      speakText(correctSpeech, 'en', () => {
+        if (!mountedRef.current || questionTokenRef.current !== failSpeakToken) return;
+        clearAutoAdvanceTimer();
+        autoAdvanceTimerRef.current = setTimeout(() => {
+          if (!mountedRef.current || questionTokenRef.current !== failSpeakToken) return;
+          advanceToWordAt(wordIdx + 1, activeQueue);
+        }, 900);
+      });
     },
     [advanceToWordAt, clearAutoAdvanceTimer, soundEffectsEnabled]
   );
@@ -257,6 +295,8 @@ export default function VocabularyRevisionScreen() {
     },
     [evaluateAttempt]
   );
+
+  startListeningRef.current = startListeningForWord;
 
   const askWordAloud = useCallback(
     (
@@ -766,11 +806,13 @@ export default function VocabularyRevisionScreen() {
 
               <Text className="text-slate-200 text-xs font-bold text-center mt-2">
                 {feedbackModal.type === 'CORRECT'
-                  ? 'Awesome spelling!'
+                  ? currentIndex + 1 >= queue.length
+                    ? 'Awesome spelling! Showing final score...'
+                    : 'Awesome spelling! Moving to next word...'
                   : feedbackModal.type === 'RETRY'
-                  ? `Try again! (Attempt ${feedbackModal.attempt} of ${MAX_ATTEMPTS} • ${
-                      MAX_ATTEMPTS - feedbackModal.attempt
-                    } ${MAX_ATTEMPTS - feedbackModal.attempt === 1 ? 'try' : 'tries'} left)`
+                  ? `Try again! Listening again automatically... (Attempt ${
+                      feedbackModal.attempt
+                    } of ${MAX_ATTEMPTS})`
                   : currentIndex + 1 >= queue.length
                   ? 'Showing your final score...'
                   : 'Moving to next question automatically...'}
@@ -785,12 +827,17 @@ export default function VocabularyRevisionScreen() {
               ) : null}
 
               {feedbackModal.type !== 'RETRY' && (
-                <View className="bg-slate-900/85 border border-sky-400/35 rounded-2xl p-3.5 mt-3 w-full">
-                  <Text className="text-sky-300 text-xs font-extrabold text-center">
-                    {feedbackModal.word.word} (
-                    {feedbackModal.word.word.toUpperCase().split('').join(' - ')})
+                <View className="bg-slate-900/90 border-2 border-emerald-400/60 rounded-2xl p-3.5 mt-3 w-full">
+                  <Text className="text-emerald-300 text-[10px] font-extrabold uppercase tracking-wider text-center mb-1">
+                    Correct Spelling
                   </Text>
-                  <Text className="text-amber-300 text-xs font-bold text-center mt-1">
+                  <Text className="text-white text-base font-black text-center">
+                    {feedbackModal.word.word}
+                  </Text>
+                  <Text className="text-sky-300 text-sm font-black tracking-widest text-center mt-0.5">
+                    {feedbackModal.word.word.toUpperCase().split('').join(' - ')}
+                  </Text>
+                  <Text className="text-amber-300 text-xs font-bold text-center mt-1.5">
                     {feedbackModal.word.hindiMeaning}
                   </Text>
                 </View>
@@ -811,6 +858,7 @@ export default function VocabularyRevisionScreen() {
                 <Pressable
                   onPress={() => {
                     playClickSound(soundEffectsEnabled);
+                    clearAutoAdvanceTimer();
                     const target = feedbackModal.word;
                     const attemptNow = feedbackModal.attempt;
                     setFeedbackModal(null);
