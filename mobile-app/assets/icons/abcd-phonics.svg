@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  
+  <rect x="10" y="10" width="40" height="46" rx="8" fill="#FFF8E7" stroke="#F59E0B" stroke-width="3" />
+
+  
+  <text x="22" y="30" font-family="Arial, sans-serif" font-weight="bold" font-size="16" fill="#EF4444" text-anchor="middle">A</text>
+
+  
+  <circle cx="37" cy="26" r="6" fill="#EF4444" />
+  <path d="M37 20 C37 17, 40 16, 41 17" fill="none" stroke="#16A34A" stroke-width="2.2" stroke-linecap="round" />
+
+  
+  <line x1="18" y1="40" x2="42" y2="40" stroke="#CBD5E1" stroke-width="3" stroke-linecap="round" />
+  <line x1="18" y1="47" x2="32" y2="47" stroke="#CBD5E1" stroke-width="3" stroke-linecap="round" />
+
+  
+  <circle cx="48" cy="48" r="11" fill="#3B82F6" stroke="#FFFFFF" stroke-width="2" />
+  <path d="M43 46 H45.5 L49 43 V53 L45.5 50 H43 Z" fill="#FFFFFF" />
+  <path d="M51.5 45.5 C53 47, 53 49, 51.5 50.5" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
+</svg>

@@ -91,7 +91,10 @@ export function speakQuestion(
   }
 }
 
+let activeSpeechSequenceId = 0;
+
 export function stopSpeech(): void {
+  activeSpeechSequenceId += 1;
   try {
     Speech.stop();
   } catch {
@@ -126,5 +129,38 @@ export function speakText(
     });
   } catch {
     finish();
+  }
+}
+
+/**
+ * Speaks a vocabulary word in 3 steps:
+ * 1) Spells the word letter-by-letter in English
+ * 2) Pronounces the word in English
+ * 3) Speaks the Hindi meaning
+ */
+export function speakVocabularySequence(word: string, hindiMeaning: string): void {
+  const seqId = ++activeSpeechSequenceId;
+  const letters = word
+    .replace(/[^a-zA-Z]/g, '')
+    .toUpperCase()
+    .split('')
+    .join(', ');
+
+  const speakMeaningStep = () => {
+    if (seqId !== activeSpeechSequenceId) return;
+    const trimmedMeaning = hindiMeaning.trim();
+    if (!trimmedMeaning) return;
+    speakText(trimmedMeaning, 'hi');
+  };
+
+  const speakWordStep = () => {
+    if (seqId !== activeSpeechSequenceId) return;
+    speakText(word, 'en', speakMeaningStep);
+  };
+
+  if (letters.length > 0) {
+    speakText(letters, 'en', speakWordStep);
+  } else {
+    speakWordStep();
   }
 }

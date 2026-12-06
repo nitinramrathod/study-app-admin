@@ -13,18 +13,21 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
-  BookA,
-  BookOpen,
   Calculator,
   CheckCircle2,
-  Gamepad2,
   History,
   Languages,
   Menu,
   Sparkles,
 } from 'lucide-react-native';
 import type { SubjectType } from '../../shared/contracts';
+import { getLocalDateKey } from '../db/database';
 import { HomeDrawerMenu } from '../components/HomeDrawerMenu';
+import {
+  AnimatedHomeNavButton,
+  HomeNavIcon,
+  LiquidNavTitle,
+} from '../components/HomeNavIcons';
 import { LeaveGameModal } from '../components/LeaveGameModal';
 import { AVATAR_EMOJIS, ProfilePopupModal } from '../components/ProfilePopupModal';
 import { useAppStore } from '../store/useAppStore';
@@ -39,6 +42,7 @@ export default function HomeScreen() {
     globalLanguage,
     activeSubject,
     learnedVocabToday,
+    learnedVocabEntries,
     cloudRank,
     soundEffectsEnabled,
     backgroundMusicEnabled,
@@ -432,52 +436,77 @@ export default function HomeScreen() {
               }}
             />
 
-            <View className="flex-1 pr-3">
-              <View className="flex-row items-center gap-2 mb-1">
-                <View className="bg-slate-950/30 px-2.5 py-0.5 rounded-full">
-                  <Text className="text-emerald-50 text-[10px] font-black uppercase tracking-wider">
-                    {isEnglishMode ? 'English Arena' : 'Math Arena'}
-                  </Text>
-                </View>
-                <View className="bg-amber-300 px-2 py-0.5 rounded-full">
-                  <Text className="text-slate-950 text-[9px] font-black uppercase">
-                    ⚡ Play &amp; Win
-                  </Text>
-                </View>
-              </View>
-              <Text className="text-white text-2xl font-black">🎮 {t('playGames')}</Text>
-              <Text className="text-emerald-50 text-xs font-bold mt-1">
-                {isEnglishMode ? t('englishGamesDesc') : t('playMathDesc')}
-              </Text>
-            </View>
-
             <Animated.View
+              pointerEvents="none"
               style={{
+                position: 'absolute',
+                right: -6,
+                bottom: -14,
+                opacity: 0.28,
                 transform: [
                   {
                     translateY: gameBounceAnim.interpolate({
                       inputRange: [0, 1],
-                      outputRange: [0, -5],
+                      outputRange: [0, -6],
                     }),
                   },
                   {
                     rotate: gameBounceAnim.interpolate({
                       inputRange: [0, 0.5, 1],
-                      outputRange: ['-7deg', '7deg', '-7deg'],
+                      outputRange: ['-12deg', '4deg', '-12deg'],
                     }),
                   },
                   {
                     scale: gameBounceAnim.interpolate({
                       inputRange: [0, 1],
-                      outputRange: [1, 1.08],
+                      outputRange: [1, 1.09],
                     }),
                   },
                 ],
               }}
-              className="bg-emerald-700 border-2 border-amber-300/70 p-3.5 rounded-2xl items-center justify-center shadow-lg"
             >
-              <Gamepad2 size={32} color="#fef08a" />
+              <HomeNavIcon
+                name={isEnglishMode ? 'english-games' : 'math-games'}
+                size={112}
+              />
             </Animated.View>
+
+            <View className="flex-row items-center flex-1">
+              <Animated.View
+                style={{
+                  transform: [
+                    {
+                      translateY: gameBounceAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, -5],
+                      }),
+                    },
+                    {
+                      rotate: gameBounceAnim.interpolate({
+                        inputRange: [0, 0.5, 1],
+                        outputRange: ['-7deg', '7deg', '-7deg'],
+                      }),
+                    },
+                    {
+                      scale: gameBounceAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [1, 1.08],
+                      }),
+                    },
+                  ],
+                }}
+                className="bg-emerald-700 border-2 border-amber-300/80 p-3 rounded-2xl items-center justify-center shadow-lg mr-3.5"
+              >
+                <HomeNavIcon
+                  name={isEnglishMode ? 'english-games' : 'math-games'}
+                  size={44}
+                />
+              </Animated.View>
+
+              <View className="flex-1 pr-2">
+                <LiquidNavTitle size="lg">{t('playGames')}</LiquidNavTitle>
+              </View>
+            </View>
           </Pressable>
         </Animated.View>
 
@@ -503,70 +532,97 @@ export default function HomeScreen() {
                 : 'bg-indigo-600 border-indigo-300 border-b-indigo-900'
             }`}
           >
-            <View className="flex-1 pr-3">
-              <View className="flex-row items-center gap-2 mb-1">
-                <View className="bg-slate-950/30 px-2.5 py-0.5 rounded-full">
-                  <Text className="text-white text-[10px] font-black uppercase tracking-wider">
-                    {isEnglishMode ? 'English Lessons' : 'Math Lessons'}
-                  </Text>
-                </View>
-                <View className="bg-sky-300/25 border border-sky-200/40 px-2 py-0.5 rounded-full">
-                  <Text className="text-sky-100 text-[9px] font-black uppercase">
-                    📖 Learn &amp; Read
-                  </Text>
-                </View>
-              </View>
-              <Text className="text-white text-2xl font-black">📚 {t('studyRoom')}</Text>
-              <Text className="text-indigo-100 text-xs font-bold mt-1">
-                {isEnglishMode ? t('studyRoomEnglishDesc') : t('studyRoomDesc')}
-              </Text>
-            </View>
-
-            <View className="relative items-center justify-center">
-              {/* Calm Breathing Halo */}
-              <Animated.View
-                pointerEvents="none"
-                style={{
-                  position: 'absolute',
-                  width: 68,
-                  height: 68,
-                  borderRadius: 24,
-                  backgroundColor: isEnglishMode ? '#e879f9' : '#38bdf8',
-                  opacity: studyGlowAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0.18, 0.45],
-                  }),
-                  transform: [
-                    {
-                      scale: studyGlowAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.95, 1.16],
-                      }),
-                    },
-                  ],
-                }}
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                right: -6,
+                bottom: -14,
+                opacity: 0.28,
+                transform: [
+                  {
+                    translateY: studyFloatAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [3, -6],
+                    }),
+                  },
+                  {
+                    rotate: studyFloatAnim.interpolate({
+                      inputRange: [0, 0.5, 1],
+                      outputRange: ['-10deg', '5deg', '-10deg'],
+                    }),
+                  },
+                  {
+                    scale: studyGlowAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.98, 1.08],
+                    }),
+                  },
+                ],
+              }}
+            >
+              <HomeNavIcon
+                name={isEnglishMode ? 'english-study-room' : 'math-study-room'}
+                size={112}
               />
-              <Animated.View
-                style={{
-                  transform: [
-                    {
-                      translateY: studyFloatAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [2, -4],
-                      }),
-                    },
-                  ],
-                }}
-                className={`border-2 border-white/35 p-3.5 rounded-2xl items-center justify-center ${
-                  isEnglishMode ? 'bg-violet-800' : 'bg-indigo-800'
-                }`}
-              >
-                {isEnglishMode ? (
-                  <BookA size={32} color="#ffffff" />
-                ) : (
-                  <BookOpen size={32} color="#ffffff" />
-                )}
-              </Animated.View>
+            </Animated.View>
+
+            <View className="flex-row items-center flex-1">
+              <View className="relative items-center justify-center mr-3.5">
+                {/* Calm Breathing Halo */}
+                <Animated.View
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute',
+                    width: 68,
+                    height: 68,
+                    borderRadius: 24,
+                    backgroundColor: isEnglishMode ? '#e879f9' : '#38bdf8',
+                    opacity: studyGlowAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.18, 0.45],
+                    }),
+                    transform: [
+                      {
+                        scale: studyGlowAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0.95, 1.16],
+                        }),
+                      },
+                    ],
+                  }}
+                />
+                <Animated.View
+                  style={{
+                    transform: [
+                      {
+                        translateY: studyFloatAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [2, -4],
+                        }),
+                      },
+                      {
+                        rotate: studyFloatAnim.interpolate({
+                          inputRange: [0, 0.5, 1],
+                          outputRange: ['-6deg', '6deg', '-6deg'],
+                        }),
+                      },
+                    ],
+                  }}
+                  className={`border-2 border-white/40 p-3 rounded-2xl items-center justify-center ${
+                    isEnglishMode ? 'bg-violet-800' : 'bg-indigo-800'
+                  }`}
+                >
+                  <HomeNavIcon
+                    name={isEnglishMode ? 'english-study-room' : 'math-study-room'}
+                    size={44}
+                  />
+                </Animated.View>
+              </View>
+
+              <View className="flex-1 pr-2">
+                <LiquidNavTitle size="lg">{t('studyRoom')}</LiquidNavTitle>
+              </View>
             </View>
           </Pressable>
         </Animated.View>
@@ -707,107 +763,153 @@ export default function HomeScreen() {
         {/* Subject Quick Activities (2-Column Compact Tiles) */}
         {!isEnglishMode ? (
           <View className="flex-row gap-3 mb-4">
-            <Pressable
+            <AnimatedHomeNavButton
+              iconName="fruit-counting"
               onPress={() => navigateWithSound('/game/counting')}
-              className="flex-1 bg-rose-600 border-b-4 border-rose-800 rounded-3xl p-4 active:opacity-90"
+              containerClassName="flex-1"
+              className="bg-rose-600 border-b-4 border-rose-800 rounded-3xl p-4"
             >
-              <Text className="text-3xl mb-1">🍎</Text>
-              <Text className="text-white text-base font-black">Fruit Counting</Text>
-              <Text className="text-rose-100 text-[11px] font-semibold mt-0.5">
-                Drag &amp; Count
-              </Text>
-            </Pressable>
+              {(iconBadge) => (
+                <>
+                  <View className="mb-2">{iconBadge}</View>
+                  <LiquidNavTitle size="md">Fruit Counting</LiquidNavTitle>
+                </>
+              )}
+            </AnimatedHomeNavButton>
 
-            <Pressable
+            <AnimatedHomeNavButton
+              iconName="1-2-3-audio"
               onPress={() => navigateWithSound('/game/numbers')}
-              className="flex-1 bg-sky-600 border-b-4 border-sky-800 rounded-3xl p-4 active:opacity-90"
+              containerClassName="flex-1"
+              className="bg-sky-600 border-b-4 border-sky-800 rounded-3xl p-4"
             >
-              <Text className="text-3xl mb-1">🔢</Text>
-              <Text className="text-white text-base font-black">1-2-3 Audio</Text>
-              <Text className="text-sky-100 text-[11px] font-semibold mt-0.5">
-                Hindi &amp; English Voice
-              </Text>
-            </Pressable>
+              {(iconBadge) => (
+                <>
+                  <View className="mb-2">{iconBadge}</View>
+                  <LiquidNavTitle size="md">1-2-3 Audio</LiquidNavTitle>
+                </>
+              )}
+            </AnimatedHomeNavButton>
           </View>
         ) : (
           <View className="flex-row gap-3 mb-4">
-            <Pressable
+            <AnimatedHomeNavButton
+              iconName="daily-vocab"
               onPress={() => navigateWithSound('/english/vocab')}
-              className="flex-1 bg-cyan-600 border-b-4 border-cyan-800 rounded-3xl p-4 active:opacity-90"
+              containerClassName="flex-1"
+              className="bg-cyan-600 border-b-4 border-cyan-800 rounded-3xl p-4"
             >
-              <Text className="text-3xl mb-1">🗣️</Text>
-              <Text className="text-white text-base font-black" numberOfLines={1}>
-                {t('dailyVocab')}
-              </Text>
-              <Text className="text-cyan-100 text-[11px] font-semibold mt-0.5" numberOfLines={2}>
-                5 Examples + Voice
-              </Text>
-            </Pressable>
+              {(iconBadge) => (
+                <>
+                  <View className="mb-2">{iconBadge}</View>
+                  <LiquidNavTitle size="md">{t('dailyVocab')}</LiquidNavTitle>
+                </>
+              )}
+            </AnimatedHomeNavButton>
 
-            <Pressable
+            <AnimatedHomeNavButton
+              iconName="abcd-phonics"
               onPress={() => navigateWithSound('/english/abcd')}
-              className="flex-1 bg-pink-600 border-b-4 border-pink-800 rounded-3xl p-4 active:opacity-90"
+              containerClassName="flex-1"
+              className="bg-pink-600 border-b-4 border-pink-800 rounded-3xl p-4"
             >
-              <Text className="text-3xl mb-1">🅰️</Text>
-              <Text className="text-white text-base font-black" numberOfLines={1}>
-                ABCD Phonics
-              </Text>
-              <Text className="text-pink-100 text-[11px] font-semibold mt-0.5" numberOfLines={2}>
-                Pictures &amp; Audio
-              </Text>
-            </Pressable>
+              {(iconBadge) => (
+                <>
+                  <View className="mb-2">{iconBadge}</View>
+                  <LiquidNavTitle size="md">ABCD Phonics</LiquidNavTitle>
+                </>
+              )}
+            </AnimatedHomeNavButton>
           </View>
         )}
 
-        {isEnglishMode && (
-          <Pressable
-            onPress={() => navigateWithSound('/english/revision')}
-            className="bg-emerald-600 border-b-4 border-emerald-800 rounded-3xl p-4 mb-4 flex-row items-center justify-between active:opacity-90"
-          >
-            <View className="flex-1 pr-3">
-              <Text className="text-emerald-100 text-[10px] font-black uppercase tracking-wider">
-                Spoken Practice
-              </Text>
-              <Text className="text-white text-lg font-black mt-0.5">
-                🎤 Revision (Today • Yesterday • Custom)
-              </Text>
-              <Text className="text-emerald-100 text-[11px] font-semibold mt-0.5">
-                Say spelling &amp; meaning aloud • Does not affect score stats
-              </Text>
-            </View>
-            <Text className="text-3xl">🔁</Text>
-          </Pressable>
-        )}
+        {isEnglishMode &&
+          (() => {
+            const todayKey = getLocalDateKey(new Date());
+            const yesterdayDate = new Date();
+            yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+            const yesterdayKey = getLocalDateKey(yesterdayDate);
+            const todayRevisionCount = learnedVocabEntries.filter(
+              (e) => e.learned_date === todayKey
+            ).length;
+            const yesterdayRevisionCount = learnedVocabEntries.filter(
+              (e) => e.learned_date === yesterdayKey
+            ).length;
+
+            return (
+              <AnimatedHomeNavButton
+                iconName="vocabulary-revision"
+                onPress={() => navigateWithSound('/english/revision')}
+                containerClassName="mb-4"
+                watermarkSize={106}
+                watermarkOpacity={0.26}
+                className="bg-emerald-600 border-2 border-emerald-300/70 border-b-4 border-b-emerald-900 rounded-3xl p-4"
+              >
+                {(iconBadge) => (
+                  <View className="flex-row items-center">
+                    <View className="bg-emerald-800/80 border-2 border-emerald-300/60 p-2 rounded-2xl mr-3.5">
+                      {iconBadge}
+                    </View>
+                    <View className="flex-1">
+                      <LiquidNavTitle size="md">Vocab Revision</LiquidNavTitle>
+                      <View className="flex-row flex-wrap gap-2 mt-2">
+                        <View className="bg-emerald-950/65 border border-emerald-300/45 px-2.5 py-1 rounded-full">
+                          <Text className="text-emerald-100 text-[11px] font-extrabold">
+                            Today: {todayRevisionCount}{' '}
+                            {todayRevisionCount === 1 ? 'word' : 'words'}
+                          </Text>
+                        </View>
+                        <View className="bg-amber-400/25 border border-amber-300/60 px-2.5 py-1 rounded-full">
+                          <Text className="text-amber-100 text-[11px] font-extrabold">
+                            Yesterday: {yesterdayRevisionCount}{' '}
+                            {yesterdayRevisionCount === 1 ? 'word' : 'words'}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                  </View>
+                )}
+              </AnimatedHomeNavButton>
+            );
+          })()}
 
         {/* Creative Draw & Progress History Row */}
         <View className="flex-row gap-3">
-          <Pressable
+          <AnimatedHomeNavButton
+            iconName="magic-tracing"
             onPress={() => navigateWithSound('/game/magic-tracing')}
-            className="flex-1 bg-fuchsia-600 border-b-4 border-fuchsia-800 rounded-3xl p-4 active:opacity-90"
+            containerClassName="flex-1"
+            className="bg-fuchsia-600 border-b-4 border-fuchsia-800 rounded-3xl p-4"
           >
-            <View className="flex-row items-center justify-between mb-1">
-              <Text className="text-2xl">🪄</Text>
-              <Sparkles size={18} color="#fde68a" />
-            </View>
-            <Text className="text-white text-sm font-black">Magic Tracing</Text>
-            <Text className="text-fuchsia-100 text-[11px] font-semibold mt-0.5">
-              A–Z, 0–9 &amp; Free Draw
-            </Text>
-          </Pressable>
+            {(iconBadge) => (
+              <>
+                <View className="flex-row items-center justify-between mb-2">
+                  {iconBadge}
+                  <Sparkles size={18} color="#fde68a" />
+                </View>
+                <LiquidNavTitle size="sm">Magic Tracing</LiquidNavTitle>
+              </>
+            )}
+          </AnimatedHomeNavButton>
 
-          <Pressable
+          <AnimatedHomeNavButton
+            iconName="progress-and-history"
             onPress={() => navigateWithSound('/history')}
-            className="flex-1 bg-amber-500 border-b-4 border-amber-700 rounded-3xl p-4 active:opacity-90"
+            containerClassName="flex-1"
+            className="bg-amber-500 border-b-4 border-amber-700 rounded-3xl p-4"
           >
-            <View className="flex-row items-center justify-between mb-1">
-              <Text className="text-2xl">🌟</Text>
-              <History size={18} color="#0f172a" />
-            </View>
-            <Text className="text-slate-950 text-sm font-black">{t('progressHistory')}</Text>
-            <Text className="text-amber-950 text-[11px] font-bold mt-0.5">
-              Scores &amp; Accuracy
-            </Text>
-          </Pressable>
+            {(iconBadge) => (
+              <>
+                <View className="flex-row items-center justify-between mb-2">
+                  {iconBadge}
+                  <History size={18} color="#0f172a" />
+                </View>
+                <LiquidNavTitle size="sm" dark>
+                  {t('progressHistory')}
+                </LiquidNavTitle>
+              </>
+            )}
+          </AnimatedHomeNavButton>
         </View>
       </ScrollView>
 

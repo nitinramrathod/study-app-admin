@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  
+  <path d="M12 10 H34 C37 10 39 12 39 15 V27 C39 30 37 32 34 32 H21 L15 37 L16 32 H12 C9 32 7 30 7 27 V15 C7 12 9 10 12 10 Z" fill="#6366F1" />
+  <text x="23" y="25" font-family="Arial, sans-serif" font-weight="bold" font-size="14" fill="#FFFFFF" text-anchor="middle">1-2</text>
+
+  
+  <path d="M29 28 H51 C54 28 56 30 56 33 V45 C56 48 54 50 51 50 H47 L48 55 L42 50 H29 C26 50 24 48 24 45 V33 C24 30 26 28 29 28 Z" fill="#10B981" stroke="#FFFFFF" stroke-width="2" />
+  <text x="40" y="43" font-family="Noto Sans Devanagari, Arial, sans-serif" font-weight="bold" font-size="14" fill="#FFFFFF" text-anchor="middle">१-२</text>
+
+  
+  <line x1="46" y1="14" x2="46" y2="20" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" />
+  <line x1="51" y1="11" x2="51" y2="23" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" />
+  <line x1="56" y1="15" x2="56" y2="19" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" />
+</svg>
